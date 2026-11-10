@@ -100,6 +100,37 @@
   --stone-deep:#958c7d;
   --roof-tile:#4f5a68;
   --wood-seat:#b98149;
+  --sleet:#6f8aa3;
+  --slush:#b9c4cc;
+  --awning:#d8432f;
+  --awning-deep:#a8301f;
+  --stool:#e8402a;
+  --ice:#e3f3fb;
+  --ice-deep:#5b9ccc;
+  --snow-edge:#8eaac2;
+  --steam:#9aa8b3;
+  --grate:#4f565e;
+  --coat:#262a33;
+  --coat-sheen:#4b5261;
+  --led:#ffcf4a;
+  --led-glow:#fff0b0;
+  --bag-black:#232428;
+  --pole:#a3a7ab;
+  --guy-cover:#f5c518;
+  --hoarding:#eef1f3;
+  --hoarding-band:#2f6fb3;
+  --vinyl:#e4f1ef;
+  --vinyl-deep:#8fb9b5;
+  --pipe:#aeb5bc;
+  --berry:#e2402e;
+  --berry-leaf:#4f9a3a;
+  --camera:#f2e8d2;
+  --camera-deep:#b9a77f;
+  --pusher:#2a7fc9;
+  --swing:#e8a62a;
+  --swing-red:#d6452e;
+  --tongs:#8a9097;
+  --vest:#f26a1b;
 }
 html{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--paper);overflow:hidden;overscroll-behavior:none}
@@ -130,7 +161,13 @@ const COL = {
   bird: tk('--bird'), birdDeep: tk('--bird-deep'), birdPale: tk('--bird-pale'), birdCheek: tk('--bird-cheek'), moth: tk('--moth'), mothDeep: tk('--moth-deep'),
   lamp: tk('--lamp'), lampGlow: tk('--lamp-glow'), cherry: tk('--cherry'), cherryGold: tk('--cherry-gold'), bark: tk('--bark'), mum: tk('--mum'), mumLeaf: tk('--mum-leaf'),
   brick: tk('--brick'), shelter: tk('--shelter'), glass: tk('--glass'), stopSign: tk('--stop-sign'), bus: tk('--bus'), busDeep: tk('--bus-deep'), busWindow: tk('--bus-window'),
-  ladder: tk('--ladder'), flyer: tk('--flyer'), flyerInk: tk('--flyer-ink'), stone: tk('--stone'), stoneDeep: tk('--stone-deep'), roofTile: tk('--roof-tile'), woodSeat: tk('--wood-seat')
+  ladder: tk('--ladder'), flyer: tk('--flyer'), flyerInk: tk('--flyer-ink'), stone: tk('--stone'), stoneDeep: tk('--stone-deep'), roofTile: tk('--roof-tile'), woodSeat: tk('--wood-seat'),
+  sleet: tk('--sleet'), slush: tk('--slush'), awning: tk('--awning'), awningDeep: tk('--awning-deep'), stool: tk('--stool'), ice: tk('--ice'), iceDeep: tk('--ice-deep'),
+  snowEdge: tk('--snow-edge'), steam: tk('--steam'), grate: tk('--grate'), coat: tk('--coat'), coatSheen: tk('--coat-sheen'), led: tk('--led'), ledGlow: tk('--led-glow'),
+  bagBlack: tk('--bag-black'), pole: tk('--pole'), guyCover: tk('--guy-cover'), hoarding: tk('--hoarding'), hoardingBand: tk('--hoarding-band'), vinyl: tk('--vinyl'),
+  vinylDeep: tk('--vinyl-deep'), pipe: tk('--pipe'), berry: tk('--berry'), berryLeaf: tk('--berry-leaf'), camera: tk('--camera'), cameraDeep: tk('--camera-deep'),
+  pusher: tk('--pusher'), swing: tk('--swing'), swingRed: tk('--swing-red'), tongs: tk('--tongs'), vest: tk('--vest')
+
 };
 const FONT = '"Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 if (document.fonts && document.fonts.load){
@@ -463,7 +500,7 @@ function ambBuild(){
 function ambBeds(t, g){
   const A = AU.amb, S = season(), w = clamp((g - 0.75) / 0.75, 0, 1);
   A.rg.gain.setTargetAtTime(0.06 * S.road * (0.8 + 0.2 * Math.sin(t * 0.11) * Math.sin(t * 0.037 + 1)), t, 1.2);
-  A.wg.gain.setTargetAtTime(0.012 + 0.05 * w, t, 0.4);
+  A.wg.gain.setTargetAtTime((0.012 + 0.05 * w) * (S.wind || 1), t, 0.4);
   A.wbp.frequency.setTargetAtTime(420 + 420 * w, t, 0.5);
 }
 function carPass(t){
@@ -544,7 +581,7 @@ function ambReset(){
 function ambUpdate(dt){
   if (!AU.amb || !auOK()) return;
   const S = season(), t = auNow() + 0.03;
-  if ((AMB.bed -= dt) <= 0){ AMB.bed = 0.12; ambBeds(t, gustOf(clock)); }
+  if ((AMB.bed -= dt) <= 0){ AMB.bed = 0.12; ambBeds(t, gustOf(clock)); stageBeds(t); }
   if ((AMB.car -= dt) <= 0){ AMB.car = rnd(8, 24); carPass(t); }
   if (S.birds > 0 && (AMB.bird -= dt) <= 0){ AMB.bird = rnd(4, 12) / S.birds; bird(t); }
   if ((AMB.clank -= dt) <= 0){ AMB.clank = rnd(22, 55); clanks(t); }
@@ -1116,6 +1153,7 @@ function objOffset(o){
   if (w){ a = swayAngle(o); any = true; }
   // a twig a bird has landed on bends down about where it leaves the branch
   if (dp && Math.abs(dp.a) > 1e-4){ a += dp.a; px = dp.px; py = dp.py; any = true; }
+  const lf = objLift[o]; if (lf){ x += lf.x; y += lf.y; if (lf.a){ a += lf.a; px = lf.px; py = lf.py; } any = true; }
   return any ? {x, y, a, px, py} : null;
 }
 function applyXf(xf, bx, by){
@@ -1347,6 +1385,389 @@ function stoneWallItems(x0, top, seed){
 function fallenLeafItems(x0, x1, n, seed, cols){
   const r = mulberry32(seed), items = [];
   for (let k = 0; k < n; k++){ const x = lerp(x0, x1, r()), a = r() * TAU; items.push(...colorLeaf(x - Math.cos(a) * 9, GROUND - 2 - r() * 3, a * 0.2 + (r() < 0.5 ? 0 : Math.PI), 18 + r() * 6, 9, seed + 10 + k * 2, cols[k % cols.length])); }
+  return items;
+}
+
+/* ---------- winter: things drawn for the stages after the first frost ---------- */
+function drawWhiteflyGlyph(flap){
+  // a whitefly: two pairs of broad white wings dusted with powder, a small pale yellow body
+  for (const s of [1, -1]){
+    const wing = ellipsePts(-2.2, s * (3.4 + flap * 0.8), 4.3, 2.6 + flap * 0.6, 10, s * 0.35);
+    ctx.fillStyle = rgbaOf(COL.paper, 0.97); ctx.fill(polyPath(wing)); brush(wing, BR.fine, 640 + s, true, 0.85);
+  }
+  const body = ellipsePts(-0.6, 0, 3.4, 1.4, 10);
+  ctx.fillStyle = '#f0dc7a'; ctx.fill(polyPath(body)); brush(body, BR.fine, 645, true, 0.9);
+  ctx.fillStyle = COL.graphite; ctx.beginPath(); ctx.arc(2.6, 0, 1.1, 0, TAU); ctx.fill();
+}
+function pavementItems(g, seed, x0, x1){
+  // a city pavement: the edge of it, block joints in rows, a few cracks
+  const r = mulberry32(seed), items = [], pts = [];
+  x0 = x0 === undefined ? -900 : x0; x1 = x1 === undefined ? VW + 900 : x1;
+  for (let x = x0; x <= x1; x += 14) pts.push([x, g + Math.sin(x * 0.03) * 0.4]);
+  items.push({pts, o: BR.ground, seed});
+  for (let x = x0 + (r() * 30); x < x1; x += 46 + r() * 8) items.push({pts: [[x, g + 2], [x - 6, g + 14]], o: BR.grain, seed: seed + 1 + Math.round(x)});
+  for (let k = 0; k < 4; k++){ const x = x0 + r() * (x1 - x0); items.push({pts: [[x, g + 3], [x + 7, g + 8], [x + 4, g + 13]], o: BR.grain, seed: seed + 900 + k}); }
+  return items;
+}
+function slushItems(x0, x1, g, n, seed){
+  // grey slush lying in lumps where the sleet has landed
+  const r = mulberry32(seed), items = [];
+  for (let k = 0; k < n; k++){
+    const x = x0 + r() * (x1 - x0), w = 10 + r() * 26, h = 2.5 + r() * 3.5;
+    items.push({pts: [[x - w / 2, g + 0.5], [x - w * 0.35, g - h * 0.8], [x - w * 0.05, g - h], [x + w * 0.3, g - h * 0.7], [x + w / 2, g + 0.5]], o: BR.grain, seed: seed + 1 + k, closed: true, color: COL.slush});
+  }
+  return items;
+}
+// the corner shop in the sleet: its wall and glass door on the left, a striped awning out over the pavement on a folding arm
+const SHOP = {wall: 96, hy: 250, tip: [382, 292], pipe: 105, elbow: [232, 390], arm0: [105, 486], armTip: [358, 296]};
+function awningPts(lift){
+  // the canvas, from the wall out to the front bar (in the awning's own position; the passer-by lifts it as a whole)
+  const [tx, ty] = SHOP.tip, mid = [(SHOP.wall + tx) / 2, (SHOP.hy + ty) / 2 + 9 + (lift || 0)];
+  return catmull([[SHOP.wall, SHOP.hy], mid, [tx, ty]], 8);
+}
+function shopItems(seed){
+  const r = mulberry32(seed), g = GROUND, W = SHOP.wall, items = [];
+  // the wall, in pale tiles
+  items.push({pts: [[-900, -900], [W, -900], [W, g], [-900, g]], o: BR.sign, seed, closed: true, color: '#e3ddd2'});
+  for (let y = -880, k = 0; y < g; y += 24, k++){
+    items.push({pts: [[-900, y], [W, y]], o: BR.grain, seed: seed + 10 + k});
+    for (let x = -900 + (k % 2) * 24; x < W; x += 48) items.push({pts: [[x, y], [x, y + 24]], o: BR.grain, seed: seed + 400 + k * 20 + Math.round(x)});
+  }
+  // the glass door in its aluminium frame, a paper notice taped on, a long handle
+  items.push({pts: rectPts(2, 338, 88, g), o: BR.sign, seed: seed + 1, closed: true, color: '#b9c0c7'});
+  items.push({pts: rectPts(10, 346, 80, g - 4), o: BR.fine, seed: seed + 2, closed: true, color: COL.glass});
+  for (let k = 0; k < 3; k++){ const y = 380 + k * 120 + r() * 30; items.push({pts: [[18, y + 40], [52, y]], o: BR.grain, seed: seed + 3 + k, color: 'rgba(255,255,255,0.8)'}); }
+  items.push({pts: rectPts(22, 420, 60, 472), o: BR.fine, seed: seed + 8, closed: true, color: '#fffaf0'});
+  for (let k = 0; k < 4; k++) items.push({pts: [[27, 430 + k * 10], [55 - r() * 10, 430 + k * 10]], o: BR.grain, seed: seed + 9 + k});
+  items.push({pts: rectPts(70, 520, 76, 640), o: BR.fine, seed: seed + 14, closed: true, color: '#8e959c'});
+  // the drainpipe down the corner, with its brackets
+  items.push({pts: rectPts(SHOP.pipe - 5, SHOP.hy + 2, SHOP.pipe + 5, g), o: BR.sign, seed: seed + 20, closed: true, color: '#c4c9ce'});
+  for (let y = 330; y < g - 20; y += 130) items.push({pts: rectPts(SHOP.pipe - 7, y, SHOP.pipe + 7, y + 6), o: BR.fine, seed: seed + 21 + y, closed: true, color: '#9aa1a8'});
+  items.push({pts: [[SHOP.pipe - 5, g - 6], [SHOP.pipe + 16, g - 2], [SHOP.pipe + 16, g + 1], [SHOP.pipe - 5, g + 1]], o: BR.fine, seed: seed + 29, closed: true, color: '#c4c9ce'});
+  return items;
+}
+function awningItems(seed){
+  // red and white stripes across the canvas, the scalloped flap along the front, slush lying in the dip
+  const items = [], top = awningPts(0), th = 15, n = top.length;
+  const under = top.map(([x, y]) => [x, y + th]);
+  items.push({pts: [...top, ...under.slice().reverse()], o: BR.sign, seed, closed: true, color: COL.paper});
+  for (let k = 0; k < n - 1; k += 2){
+    const a = top[k], b = top[Math.min(k + 1, n - 1)];
+    items.push({pts: [a, b, [b[0], b[1] + th], [a[0], a[1] + th]], o: BR.grain, seed: seed + 1 + k, closed: true, color: COL.awning});
+  }
+  const [tx, ty] = SHOP.tip, val = [];
+  for (let k = 0; k <= 6; k++){ const x = tx - 6 + k * 0.9, y = ty + 2 + k * 4.6; val.push([x + Math.sin(k * 1.4) * 1.5, y]); }
+  items.push({pts: [[tx - 8, ty - 2], [tx + 4, ty], [tx + 6, ty + 30], [tx + 1, ty + 34], [tx - 5, ty + 30]], o: BR.sign, seed: seed + 60, closed: true, color: COL.awningDeep});
+  items.push({pts: rectPts(tx - 4, ty - 3, tx + 6, ty + 5), o: BR.fine, seed: seed + 61, closed: true, color: '#8e959c'});
+  // the bracket on the wall and the slush lying on top, thickest in the sag
+  items.push({pts: rectPts(SHOP.wall - 2, SHOP.hy - 12, SHOP.wall + 12, SHOP.hy + 10), o: BR.fine, seed: seed + 62, closed: true, color: '#8e959c'});
+  const sl = [];
+  for (let k = 1; k < n - 1; k++){ const [x, y] = top[k], d = Math.sin(Math.PI * k / (n - 1)); sl.push([x, y - 2 - d * 9 - (k % 3) * 0.9]); }
+  items.push({pts: [top[1], ...sl, top[n - 2]], o: BR.leaf, seed: seed + 70, closed: true, color: COL.slush});
+  return items;
+}
+function armItems(seed){
+  // the folding arm: two flat bars and an elbow joint
+  const [a, e, b] = [SHOP.arm0, SHOP.elbow, SHOP.armTip], items = [];
+  items.push(taperItem([a, e], 7, 6, seed, BR.sign)); items[0].color = '#9aa1a8'; items[0].fill = false;
+  const s2 = taperItem([e, b], 6, 5, seed + 1, BR.sign); s2.color = '#9aa1a8'; s2.fill = false; items.push(s2);
+  items.push({pts: ellipsePts(e[0], e[1], 6, 6, 10), o: BR.fine, seed: seed + 2, closed: true, color: '#6f767d'});
+  items.push({pts: rectPts(a[0] - 4, a[1] - 10, a[0] + 7, a[1] + 10), o: BR.fine, seed: seed + 3, closed: true, color: '#6f767d'});
+  return items;
+}
+function stoolItems(x, seed){
+  // a red plastic stool left out in the sleet
+  const g = GROUND, top = g - 74, items = [];
+  items.push({pts: [[x - 34, top], [x + 34, top], [x + 32, top + 9], [x - 32, top + 9]], o: BR.sign, seed, closed: true, color: COL.stool});
+  for (const s of [-1, 1]) items.push({pts: [[x + s * 30, top + 8], [x + s * 22, top + 8], [x + s * 36, g], [x + s * 46, g]], o: BR.sign, seed: seed + 2 + s, closed: true, color: COL.stool});
+  items.push({pts: [[x - 22, top + 40], [x + 22, top + 40]], o: BR.fine, seed: seed + 5});
+  items.push({pts: ellipsePts(x, top + 3, 9, 2.4, 10), o: BR.grain, seed: seed + 6, closed: true, color: '#b52f1f'});
+  return {items, outline: [[x - 34, top], [x + 34, top], [x + 46, g], [x + 36, g], [x + 22, top + 9], [x - 22, top + 9], [x - 36, g], [x - 46, g]]};
+}
+function crateItems(x0, x1, top, seed){
+  // a green plastic crate of empty bottles by the door
+  const g = GROUND, items = [{pts: rectPts(x0, top, x1, g), o: BR.sign, seed, closed: true, color: '#3e9a5c'}];
+  for (let x = x0 + 8; x < x1 - 4; x += 11) items.push({pts: rectPts(x, top + 8, x + 5, g - 6), o: BR.fine, seed: seed + Math.round(x), closed: true, color: '#2f7a48'});
+  for (let k = 0; k < 4; k++){ const bx = x0 + 10 + k * (x1 - x0 - 20) / 3; items.push({pts: [[bx - 4, top + 2], [bx - 4, top - 26], [bx - 1.6, top - 34], [bx - 1.6, top - 44], [bx + 1.6, top - 44], [bx + 1.6, top - 34], [bx + 4, top - 26], [bx + 4, top + 2]], o: BR.fine, seed: seed + 50 + k, closed: true, color: 'rgba(122,190,140,0.85)'}); }
+  return items;
+}
+// a broken umbrella left open by a block wall: the cloth mostly torn away, the ribs on one side bent short
+const UMB = {c: [262, 540], R: 168, ribs: [[-90, 1], [-45, 1], [0, 1], [45, 1], [90, 1], [135, 0.34], [180, 0.27], [-135, 0.42]], rim: [-124, 121]};
+function umbRibEnd(k){ const [d, f] = UMB.ribs[k], a = d * Math.PI / 180, L = UMB.R * (f < 1 ? f : 0.985); return [UMB.c[0] + Math.cos(a) * L, UMB.c[1] + Math.sin(a) * L]; }
+function umbRim(){ const P = []; for (let d = UMB.rim[0]; d <= UMB.rim[1]; d += 4){ const a = d * Math.PI / 180; P.push([UMB.c[0] + Math.cos(a) * UMB.R, UMB.c[1] + Math.sin(a) * UMB.R]); } return P; }
+function blockWallItems(top, seed){
+  // a grey block wall across the back, a coping along its top
+  const g = GROUND, items = [{pts: [[-900, top], [VW + 900, top], [VW + 900, g], [-900, g]], o: BR.sign, seed, closed: true, color: '#e7e6e2'}];
+  for (let y = top + 14, k = 0; y < g; y += 40, k++){
+    items.push({pts: [[-900, y], [VW + 900, y]], o: BR.grain, seed: seed + 1 + k});
+    for (let x = -900 + (k % 2) * 45; x < VW + 900; x += 90) items.push({pts: [[x, y], [x, y + 40]], o: BR.grain, seed: seed + 100 + k * 30 + Math.round(x)});
+  }
+  items.push({pts: rectPts(-900, top - 8, VW + 900, top + 14), o: BR.sign, seed: seed + 90, closed: true, color: '#d3d1cb'});
+  return items;
+}
+function umbrellaItems(seed){
+  const r = mulberry32(seed), [cx, cy] = UMB.c, R = UMB.R, items = [];
+  // what is left of the cloth: ragged strips along the rim on the whole side
+  for (let d = UMB.rim[0] + 2; d < UMB.rim[1] - 2; d += 6){
+    const a0 = d * Math.PI / 180, a1 = (d + 6) * Math.PI / 180, w0 = 10 + r() * 22, w1 = 10 + r() * 22;
+    items.push({pts: [[cx + Math.cos(a0) * R, cy + Math.sin(a0) * R], [cx + Math.cos(a1) * R, cy + Math.sin(a1) * R], [cx + Math.cos(a1) * (R - w1), cy + Math.sin(a1) * (R - w1)], [cx + Math.cos(a0) * (R - w0), cy + Math.sin(a0) * (R - w0)]], o: BR.grain, seed: seed + 1 + d, closed: true, color: COL.umbrella});
+  }
+  // a flap of cloth hanging off the broken side
+  items.push({pts: [[cx - 70, cy + 120], [cx - 110, cy + 104], [cx - 124, cy + 150], [cx - 98, cy + 196], [cx - 86, cy + 166], [cx - 64, cy + 182]], o: BR.leaf, seed: seed + 400, closed: true, color: COL.umbrellaDeep});
+  items.push({pts: umbRim(), o: BR.sign, seed: seed + 401});
+  // the ribs, and on the broken side the bent ends hanging down
+  UMB.ribs.forEach(([d, f], k) => {
+    const e = umbRibEnd(k), a = d * Math.PI / 180;
+    const rb = taperItem([[cx, cy], e], 3.6, 2.6, seed + 410 + k, BR.fine); rb.color = '#4a5058'; rb.fill = false; items.push(rb);
+    if (f >= 1){ const j = [cx + Math.cos(a) * R * 0.42, cy + Math.sin(a) * R * 0.42]; items.push({pts: ellipsePts(j[0], j[1], 2.6, 2.6, 8), o: BR.fine, seed: seed + 420 + k, closed: true, color: '#3a3f46'}); }
+    if (f < 1){ const b = [e[0] - 6 + r() * 4, e[1] + 46 + r() * 24]; items.push({pts: [e, [lerp(e[0], b[0], 0.5) - 4, lerp(e[1], b[1], 0.5)], b], o: BR.fine, seed: seed + 430 + k}); }
+    else items.push({pts: ellipsePts(e[0], e[1], 3, 3, 8), o: BR.fine, seed: seed + 440 + k, closed: true, color: '#3a3f46'});
+  });
+  // the top of the shaft at the middle, the shaft coming toward us, the crook of the handle
+  items.push({pts: ellipsePts(cx, cy, 7, 7, 12), o: BR.sign, seed: seed + 450, closed: true, color: '#3a3f46'});
+  const sh = taperItem([[cx + 3, cy + 5], [cx + 30, cy + 62]], 6, 7, seed + 451, BR.sign); sh.color = '#5b6068'; sh.fill = false; items.push(sh);
+  const hd = taperItem(catmull([[cx + 30, cy + 60], [cx + 36, cy + 84], [cx + 52, cy + 92], [cx + 62, cy + 80]], 5), 11, 9, seed + 452, BR.sign); hd.color = '#7a4b2a'; hd.fill = false; items.push(hd);
+  return items;
+}
+function cardboardItems(x0, x1, top, seed){
+  // flattened boxes stacked and tied with a plastic string
+  const g = GROUND, r = mulberry32(seed), items = [], n = 7, h = (g - top) / n;
+  for (let k = 0; k < n; k++){ const y = top + k * h, dx = (r() - 0.5) * 12; items.push({pts: rectPts(x0 + dx, y, x1 + dx, y + h), o: BR.sign, seed: seed + k, closed: true, color: k % 2 ? '#c99a63' : '#d6ab74'}); }
+  for (const x of [x0 + (x1 - x0) * 0.3, x0 + (x1 - x0) * 0.72]) items.push({pts: [[x, top - 2], [x + 2, g]], o: BR.fine, seed: seed + 50 + Math.round(x), color: '#2f6fb3'});
+  return items;
+}
+function mopItems(x0, x1, top, seed){
+  // a worn-out mop leaning on the wall, its head on the ground
+  const g = GROUND, items = [], st = taperItem([[x0, g - 30], [x1, top]], 6, 5, seed, BR.sign); st.color = '#9c7a4f'; st.fill = false; items.push(st);
+  const r = mulberry32(seed + 1);
+  for (let k = 0; k < 14; k++){ const sx = x0 - 18 + k * 3, ex = sx - 14 + r() * 28; items.push({pts: [[x0 + (sx - x0) * 0.3, g - 32], [sx, g - 16], [ex, g - 1]], o: BR.fine, seed: seed + 10 + k}); }
+  return items;
+}
+// icicles: a tapering spike of ice with a few ripples down it, hanging from the edge of the roof
+function iciclePts(x, top, len, w, seed){
+  const r = mulberry32(seed), L = [], R2 = [], n = 9;
+  for (let k = 0; k <= n; k++){
+    const t = k / n, half = w / 2 * Math.pow(1 - t, 0.85) * (1 + 0.18 * Math.sin(t * 13 + seed)) + 0.6, y = top + len * t, dx = (r() - 0.5) * 1.2 + Math.sin(t * 2.4) * w * 0.12;
+    L.push([x + dx - half, y]); R2.push([x + dx + half, y]);
+  }
+  return [...L, ...R2.reverse()];
+}
+function icicleItems(x, top, len, w, seed){
+  const pts = iciclePts(x, top, len, w, seed), items = [{pts, o: BR.fine, seed, closed: true, color: rgbaOf(COL.ice, 0.95)}];
+  items.push({pts: [[x - w * 0.12, top + 4], [x - w * 0.05, top + len * 0.55]], o: BR.grain, seed: seed + 1, color: 'rgba(255,255,255,0.95)'});
+  for (let k = 1; k < 4; k++){ const y = top + len * k / 4.6, h = w * 0.42 * (1 - k / 5); items.push({pts: [[x - h, y], [x + h * 0.3, y + 2]], o: BR.grain, seed: seed + 2 + k, color: rgbaOf(COL.iceDeep, 0.7)}); }
+  return items;
+}
+function snowCapItems(pts, depth, seed){
+  // snow lying along the top of something: a soft white band with a wavy upper edge
+  const r = mulberry32(seed), top = pts.map(([x, y], k) => [x, y - depth * (0.55 + 0.45 * Math.abs(Math.sin(k * 0.7 + r() * 0.6)))]);
+  return {pts: [...pts, ...top.reverse()], o: BR.fine, seed, closed: true, color: COL.paper};
+}
+function yardSnowItems(g, seed){
+  // patches of old snow on the bare earth of a yard, and dry grass stubs
+  const r = mulberry32(seed), items = [], gl = [];
+  for (let x = -900; x <= VW + 900; x += 12) gl.push([x, g + Math.sin(x * 0.05) * 0.6]);
+  items.push({pts: gl, o: BR.ground, seed});
+  for (let k = 0; k < 9; k++){ const x = -20 + r() * (VW + 40), w = 30 + r() * 70, h = 3 + r() * 4; items.push({pts: [[x - w / 2, g + 0.5], [x - w * 0.3, g - h], [x + w * 0.25, g - h * 0.8], [x + w / 2, g + 0.5]], o: BR.fine, seed: seed + 1 + k, closed: true, color: COL.paper}); }
+  for (let k = 0; k < 40; k++){ const x = -40 + r() * (VW + 80), h = 3 + r() * 6, l = -3 + r() * 6; items.push({pts: [[x, g], [x + l, g - h]], o: BR.grain, seed: seed + 100 + k, color: '#a8996e'}); }
+  return items;
+}
+const ICE = {beam: 256, mid: {x: 262, top: 212, len: 160, w: 22}, side: [{x: 190, top: 210, len: 92, w: 14}, {x: 335, top: 210, len: 84, w: 13}],
+  small: [[120, 18, 7], [150, 30, 8], [230, 26, 8], [298, 34, 9], [372, 22, 7], [408, 40, 9], [446, 16, 6]]};
+// a city pavement at evening: a subway vent breathing warm air up through its grate, a lit sign out over it from the building on the right
+const VENT = {x0: 150, x1: 330, top: 726, sign: [212, 300, 306, 372], bracket: 282, wall: 488};
+function ventItems(seed){
+  const g = GROUND, {x0, x1, top} = VENT, items = [], r = mulberry32(seed);
+  items.push({pts: [[x0, g], [x0 + 4, top + 8], [x1 - 4, top + 8], [x1, g]], o: BR.sign, seed, closed: true, color: '#c9c7c1'});
+  for (let k = 0; k < 6; k++){ const x = x0 + 10 + r() * (x1 - x0 - 20), y = top + 20 + r() * 50; items.push({pts: [[x, y], [x + 6 + r() * 10, y + r() * 4]], o: BR.grain, seed: seed + 1 + k}); }
+  items.push({pts: rectPts(x0 - 4, top, x1 + 4, top + 9), o: BR.sign, seed: seed + 10, closed: true, color: COL.grate});
+  for (let x = x0 + 4; x < x1; x += 9) items.push({pts: [[x, top + 1], [x, top + 8]], o: BR.grain, seed: seed + 20 + x, color: '#2b3036'});
+  return items;
+}
+function hydrantItems(x, seed){
+  // a red fire hydrant on the pavement edge
+  const g = GROUND, items = [], body = [[x - 14, g], [x - 13, g - 44], [x - 17, g - 48], [x - 15, g - 58], [x - 8, g - 66], [x + 8, g - 66], [x + 15, g - 58], [x + 17, g - 48], [x + 13, g - 44], [x + 14, g]];
+  items.push({pts: body, o: BR.sign, seed, closed: true, color: '#d8392b'});
+  items.push({pts: rectPts(x - 22, g - 38, x + 22, g - 28), o: BR.fine, seed: seed + 1, closed: true, color: '#b52f22'});
+  items.push({pts: ellipsePts(x, g - 70, 5, 4, 8), o: BR.fine, seed: seed + 2, closed: true, color: '#b52f22'});
+  items.push({pts: [[x - 6, g - 60], [x - 4, g - 18]], o: BR.grain, seed: seed + 3, color: 'rgba(255,255,255,0.7)'});
+  return {items, outline: body};
+}
+function storefrontItems(seed){
+  // the building on the right: a lit shop window under a stone fascia, the bracket of the sign fixed to it
+  const g = GROUND, W = VENT.wall, items = [];
+  items.push({pts: [[W, -900], [VW + 900, -900], [VW + 900, g], [W, g]], o: BR.sign, seed, closed: true, color: '#d9d4ca'});
+  items.push({pts: rectPts(W + 14, 420, VW + 900, g - 14), o: BR.sign, seed: seed + 1, closed: true, color: '#fff3cf'});
+  for (let k = 0; k < 3; k++) items.push({pts: [[W + 30 + k * 18, 450 + k * 30], [W + 70 + k * 18, 410 + k * 30]], o: BR.grain, seed: seed + 2 + k, color: 'rgba(255,255,255,0.9)'});
+  items.push({pts: rectPts(W, 380, VW + 900, 420), o: BR.sign, seed: seed + 6, closed: true, color: '#8e959c'});
+  items.push({pts: rectPts(W - 10, VENT.bracket - 16, W + 2, VENT.bracket + 16), o: BR.fine, seed: seed + 7, closed: true, color: '#6f767d'});
+  return items;
+}
+function ventSignItems(seed){
+  // the bracket out over the pavement and a lit sign hanging from it: a green cross on white (a pharmacy)
+  const [sx0, sy0, sx1, sy1] = VENT.sign, by = VENT.bracket, items = [];
+  items.push({pts: rectPts(sx0 - 14, by - 4, VENT.wall, by + 4), o: BR.sign, seed, closed: true, color: '#6f767d'});
+  for (const x of [sx0 + 16, sx1 - 16]) items.push({pts: [[x, by + 4], [x, sy0]], o: BR.fine, seed: seed + Math.round(x)});
+  items.push({pts: rectPts(sx0, sy0, sx1, sy1), o: BR.sign, seed: seed + 1, closed: true, color: '#fbfbf6'});
+  items.push({pts: rectPts(sx0, sy1 - 7, sx1, sy1), o: BR.fine, seed: seed + 2, closed: true, color: '#2f8f5b'});
+  const cx = (sx0 + sx1) / 2, cy = (sy0 + sy1) / 2 - 4, a = 9, b = 23;
+  items.push({pts: [[cx - a, cy - b], [cx + a, cy - b], [cx + a, cy - a], [cx + b, cy - a], [cx + b, cy + a], [cx + a, cy + a], [cx + a, cy + b], [cx - a, cy + b], [cx - a, cy + a], [cx - b, cy + a], [cx - b, cy - a], [cx - a, cy - a]], o: BR.fine, seed: seed + 3, closed: true, color: '#2fa35f'});
+  return items;
+}
+function bollardItems(x, h, seed){
+  const g = GROUND, items = [{pts: [[x - 9, g], [x - 9, g - h + 8], [x - 6, g - h], [x + 6, g - h], [x + 9, g - h + 8], [x + 9, g]], o: BR.sign, seed, closed: true, color: '#8e959c'}];
+  items.push({pts: rectPts(x - 9, g - h + 14, x + 9, g - h + 22), o: BR.fine, seed: seed + 1, closed: true, color: COL.guyCover});
+  return items;
+}
+// a bare street tree at night, its branches wound with strings of little lights; a bench under it
+const LIGHTS = {trunk: 382, b1: [[384, 470], [320, 400], [240, 330], [160, 286], [92, 268]], b2: [[386, 334], [430, 262], [500, 214], [580, 196]],
+  strings: [[[140, 288], [168, 340], [200, 374], [250, 384], [300, 366], [334, 408]], [[306, 386], [330, 470], [358, 524], [382, 562]]], A: [200, 368], B: [380, 566]};
+function bareTreeItems(seed){
+  const r = mulberry32(seed), g = GROUND, T = LIGHTS.trunk, items = [];
+  const trunk = taperItem([[T, g + 4], [T + 4, 600], [T - 2, 420], [T + 2, 260], [T - 4, 80]], 30, 14, seed, BR.stem); trunk.color = COL.bark; trunk.fill = false; items.push(trunk);
+  for (const [k, B] of [[0, LIGHTS.b1], [1, LIGHTS.b2]]){
+    const it = taperItem(catmull(B, 6), 16, 4, seed + 10 + k, BR.stem); it.color = COL.bark; it.fill = false; items.push(it);
+  }
+  // twigs off the boughs
+  for (const B of [LIGHTS.b1, LIGHTS.b2]) for (let k = 1; k < B.length; k++){
+    const p = B[k], a = -Math.PI / 2 + (r() - 0.5) * 1.8, L = 30 + r() * 40;
+    items.push({pts: [p, [p[0] + Math.cos(a) * L * 0.6, p[1] + Math.sin(a) * L * 0.6], [p[0] + Math.cos(a + 0.3) * L, p[1] + Math.sin(a + 0.3) * L]], o: BR.leaf, seed: seed + 20 + k * 5 + Math.round(p[0])});
+  }
+  for (let k = 0; k < 5; k++){ const y = 520 + k * 50; items.push({pts: [[T - 8, y], [T - 3, y + 12 + r() * 10]], o: BR.grain, seed: seed + 60 + k}); }
+  // the iron grate round its foot
+  items.push({pts: rectPts(T - 60, g - 4, T + 60, g + 2), o: BR.fine, seed: seed + 70, closed: true, color: '#5b6168'});
+  return items;
+}
+function lightStringItems(seed){
+  // the cable of each string, and a bulb every so far along it
+  const items = [], bulbs = [];
+  LIGHTS.strings.forEach((S2, k) => {
+    const C = catmull(S2, 8);
+    items.push({pts: C, o: BR.fine, seed: seed + k});
+    for (let j = 2; j < C.length; j += 3) bulbs.push(C[j]);
+  });
+  // wound round the first bough
+  const W = catmull(LIGHTS.b1, 10);
+  for (let j = 1; j < W.length - 1; j++){ const p = W[j], s = j % 2 ? 1 : -1; items.push({pts: [[p[0] - 3, p[1] - s * 6], [p[0] + 3, p[1] + s * 6]], o: BR.grain, seed: seed + 20 + j}); if (j % 2) bulbs.push([p[0], p[1] - s * 7]); }
+  return {items, bulbs};
+}
+function lightGlow(bulbs){
+  // a warm haze round each cluster, the bulbs twinkling a little
+  return () => {
+    for (const [c, R] of [[LIGHTS.A, 120], [LIGHTS.B, 110]]){
+      const gr = ctx.createRadialGradient(c[0], c[1], 4, c[0], c[1], R);
+      gr.addColorStop(0, rgbaOf(COL.ledGlow, 0.85)); gr.addColorStop(0.45, rgbaOf(COL.ledGlow, 0.35)); gr.addColorStop(1, rgbaOf(COL.ledGlow, 0));
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(c[0], c[1], R, 0, TAU); ctx.fill();
+    }
+    void bulbs;
+  };
+}
+function drawBulbs(bulbs){
+  return () => {
+    const B = new Path2D(), H = new Path2D();
+    bulbs.forEach(([x, y], k) => {
+      const tw = 0.6 + 0.4 * Math.sin(clock * (1.3 + (k % 5) * 0.37) + k * 2.1);
+      B.moveTo(x + 2.4, y); B.arc(x, y, 2.4, 0, TAU);
+      if (tw > 0.75){ H.moveTo(x + 5, y); H.arc(x, y, 5, 0, TAU); }
+    });
+    ctx.fillStyle = rgbaOf(COL.ledGlow, 0.7); ctx.fill(H);
+    ctx.fillStyle = COL.led; ctx.fill(B);
+    ctx.lineWidth = 0.6; ctx.strokeStyle = rgbaOf(COL.graphite, 0.7); ctx.stroke(B);
+  };
+}
+function benchItems(x0, x1, seed){
+  // a park bench: wooden slats on cast legs
+  const g = GROUND, seat = 742, items = [];
+  for (const x of [x0 + 16, x1 - 16]){ items.push({pts: [[x - 5, g], [x - 3, seat - 52], [x + 3, seat - 52], [x + 5, g]], o: BR.sign, seed: seed + Math.round(x), closed: true, color: '#3a3f46'}); }
+  for (let k = 0; k < 2; k++) items.push({pts: rectPts(x0, seat - 2 + k * 9, x1, seat + 5 + k * 9), o: BR.sign, seed: seed + 10 + k, closed: true, color: COL.woodSeat});
+  for (let k = 0; k < 2; k++) items.push({pts: rectPts(x0 + 4, seat - 48 + k * 14, x1 - 4, seat - 40 + k * 14), o: BR.sign, seed: seed + 20 + k, closed: true, color: COL.woodSeat});
+  return {items, outline: [[x0, g], [x0, seat - 48], [x1, seat - 48], [x1, g]]};
+}
+// a construction corner in a bitter wind: a concrete pole held by a guy wire, a hoarding on the right. low behind the hoarding, out of the wind,
+// an old spider's big web
+const GALE = {pole: 360, guyTop: [360, 252], guyFoot: [128, 798], cover: 0.72, hoard: 470, hoardTop: 430};
+function guyAt(y){ const [a, b] = [GALE.guyTop, GALE.guyFoot]; return lerp(a[0], b[0], (y - a[1]) / (b[1] - a[1])); }
+function poleItems(seed){
+  const g = GROUND, x = GALE.pole, items = [];
+  items.push({pts: [[x - 15, g + 2], [x - 10, -900], [x + 10, -900], [x + 15, g + 2]], o: BR.sign, seed, closed: true, color: COL.pole});
+  for (let y = 120, k = 0; y < 700; y += 64, k++) items.push({pts: rectPts(x + (k % 2 ? 10 : -22), y, x + (k % 2 ? 22 : -10), y + 4), o: BR.fine, seed: seed + 1 + k, closed: true, color: '#6f767d'});
+  // a warning band near the foot, the clamp where the guy wire is fixed
+  for (let k = 0; k < 4; k++) items.push({pts: rectPts(x - 15, 690 + k * 18, x + 15, 699 + k * 18), o: BR.fine, seed: seed + 30 + k, closed: true, color: k % 2 ? '#2b2c30' : COL.guyCover});
+  items.push({pts: rectPts(x - 13, GALE.guyTop[1] - 6, x + 13, GALE.guyTop[1] + 6), o: BR.fine, seed: seed + 40, closed: true, color: '#5b6168'});
+  return items;
+}
+function guyItems(seed){
+  const [a, b] = [GALE.guyTop, GALE.guyFoot], items = [{pts: [a, b], o: BR.sign, seed}];
+  // the yellow guard over the lower part of the wire, with black bands
+  const c0 = [lerp(a[0], b[0], GALE.cover), lerp(a[1], b[1], GALE.cover)], tube = taperItem([c0, b], 13, 13, seed + 1, BR.sign);
+  tube.color = COL.guyCover; tube.fill = false; items.push(tube);
+  for (let k = 1; k < 6; k++){ const t = k / 6, p = [lerp(c0[0], b[0], t), lerp(c0[1], b[1], t)], d = [b[0] - c0[0], b[1] - c0[1]], L = Math.hypot(d[0], d[1]), nx = -d[1] / L * 6.5, ny = d[0] / L * 6.5; items.push({pts: [[p[0] - nx, p[1] - ny], [p[0] + nx, p[1] + ny]], o: BR.fine, seed: seed + 2 + k}); }
+  items.push({pts: rectPts(b[0] - 12, b[1] - 6, b[0] + 12, b[1] + 2), o: BR.fine, seed: seed + 9, closed: true, color: '#8e959c'});
+  return items;
+}
+function hoardingItems(seed){
+  const g = GROUND, x = GALE.hoard, top = GALE.hoardTop, items = [];
+  items.push({pts: [[x, g], [x, top], [VW + 900, top], [VW + 900, g]], o: BR.sign, seed, closed: true, color: COL.hoarding});
+  items.push({pts: rectPts(x, top + 40, VW + 900, top + 66), o: BR.sign, seed: seed + 1, closed: true, color: COL.hoardingBand});
+  for (let px = x + 60; px < VW + 900; px += 60) items.push({pts: [[px, top + 2], [px, g]], o: BR.grain, seed: seed + 10 + px});
+  for (let y = top + 16; y < g; y += 110) for (let px = x + 8; px < VW + 900; px += 60) items.push({pts: ellipsePts(px, y, 2, 2, 6), o: BR.grain, seed: seed + 200 + y + px, closed: true, color: '#8e959c'});
+  return items;
+}
+// inside a plastic greenhouse in winter: an arch of pipe overhead, a tie pipe across, strings hung for the plants, a raised bed of strawberries
+const GH = {tie: 262, strings: [96, 444], bed: 650, bedX: [26, 514]};
+function greenhouseItems(seed){
+  const g = GROUND, r = mulberry32(seed), items = [];
+  // the plastic, a pale wash over everything behind, and the arch of pipe holding it up
+  items.push({pts: [[-900, -900], [VW + 900, -900], [VW + 900, g], [-900, g]], o: BR.grain, seed, closed: true, color: 'rgba(214,236,232,0.42)'});
+  const arc = []; for (let a = Math.PI * 1.02; a <= Math.PI * 1.98; a += 0.04) arc.push([270 + Math.cos(a) * 420, 840 + Math.sin(a) * 720]);
+  items.push(taperItem(arc, 7, 7, seed + 1, BR.sign)); items[items.length - 1].color = COL.pipe; items[items.length - 1].fill = false;
+  for (const dx of [-150, 150]){ const a2 = arc.map(([x, y]) => [270 + (x - 270) * 0.82 + dx * 0, y + 70]); items.push({pts: a2, o: BR.grain, seed: seed + 2 + dx}); }
+  // folds and light in the plastic
+  for (let k = 0; k < 9; k++){ const x = -20 + r() * (VW + 40), y = 120 + r() * 400; items.push({pts: [[x, y], [x + 20 + r() * 30, y + 70 + r() * 90]], o: BR.grain, seed: seed + 10 + k, color: 'rgba(255,255,255,0.8)'}); }
+  // the tie pipe and the strings hung from it, each tied off at the bed
+  items.push({pts: rectPts(-900, GH.tie - 4, VW + 900, GH.tie + 4), o: BR.sign, seed: seed + 30, closed: true, color: COL.pipe});
+  for (const x of GH.strings) items.push({pts: [[x, GH.tie + 3], [x + 1, GH.bed]], o: BR.fine, seed: seed + 31 + x});
+  // the fan up in the roof
+  items.push({pts: ellipsePts(470, 196, 34, 34, 18), o: BR.sign, seed: seed + 40, closed: true, color: '#e9eef0'});
+  for (let k = 0; k < 3; k++){ const a = k * TAU / 3 + 0.3; items.push({pts: [[470, 196], [470 + Math.cos(a) * 28, 196 + Math.sin(a) * 28], [470 + Math.cos(a + 0.5) * 24, 196 + Math.sin(a + 0.5) * 24]], o: BR.fine, seed: seed + 41 + k, closed: true, color: '#c7cfd4'}); }
+  return items;
+}
+function strawberryBedItems(seed){
+  // a raised trough on legs, its strawberry plants spilling over the edge: leaves, white flowers, red fruit hanging down
+  const g = GROUND, [x0, x1] = GH.bedX, top = GH.bed, r = mulberry32(seed), items = [];
+  for (const x of [x0 + 20, (x0 + x1) / 2, x1 - 20]) items.push({pts: rectPts(x - 4, top + 34, x + 4, g), o: BR.sign, seed: seed + Math.round(x), closed: true, color: '#9aa1a8'});
+  items.push({pts: rectPts(x0, top + 6, x1, top + 36), o: BR.sign, seed: seed + 1, closed: true, color: '#3f4a4f'});
+  items.push({pts: rectPts(x0 - 4, top, x1 + 4, top + 8), o: BR.sign, seed: seed + 2, closed: true, color: '#59656b'});
+  for (let x = x0 + 18; x < x1 - 8; x += 34 + r() * 10){
+    for (let k = 0; k < 3; k++){ const a = -Math.PI / 2 + (k - 1) * 0.7 + (r() - 0.5) * 0.3, L = 20 + r() * 8; items.push(...leafItems(x, top - 2, a, L, 13, seed + 100 + Math.round(x) * 3 + k)); }
+    if (r() < 0.7){ const fx = x + 8 + r() * 10, fy = top + 12 + r() * 30; items.push({pts: [[x + 2, top + 4], [fx, fy - 8]], o: BR.fine, seed: seed + 500 + Math.round(x)}); items.push({pts: [[fx - 6, fy - 8], [fx + 6, fy - 8], [fx + 4, fy + 4], [fx, fy + 10], [fx - 4, fy + 4]], o: BR.fine, seed: seed + 600 + Math.round(x), closed: true, color: COL.berry}); }
+    if (r() < 0.5){ const fx = x - 10, fy = top - 30 - r() * 10; items.push({pts: ellipsePts(fx, fy, 4, 4, 8), o: BR.grain, seed: seed + 700 + Math.round(x), closed: true, color: COL.paper}); }
+  }
+  return items;
+}
+// an empty playground in the first snow: a swing frame, two swings on chains, snow lying along everything
+const SWING = {bar: 232, legs: [[52, 112], [488, 428]], swings: [[176, 230], [310, 364]], seat: 692};
+function swingFrameItems(seed){
+  const g = GROUND, items = [], B = SWING.bar;
+  for (const [a, b] of SWING.legs){ for (const x of [a, b]){ const leg = taperItem([[x, g + 2], [(a + b) / 2, B]], 11, 9, seed + x, BR.sign); leg.color = COL.swing; leg.fill = false; items.push(leg); } }
+  const bar = taperItem([[SWING.legs[0][1] - 26, B], [SWING.legs[1][1] + 26, B]], 13, 13, seed + 5, BR.sign); bar.color = COL.swing; bar.fill = false; items.push(bar);
+  items.push(snowCapItems(catmull([[SWING.legs[0][1] - 26, B - 6], [270, B - 6], [SWING.legs[1][1] + 26, B - 6]], 10), 9, seed + 6));
+  return items;
+}
+function swingItems(k, seed){
+  // two chains from the bar to a seat with snow on it
+  const [x0, x1] = SWING.swings[k], B = SWING.bar, S2 = SWING.seat, items = [];
+  for (const x of [x0, x1]){ for (let y = B + 8; y < S2 - 4; y += 9) items.push({pts: ellipsePts(x, y + 4, 2.4, 4.6, 8), o: BR.grain, seed: seed + x + y, closed: true}); }
+  items.push({pts: rectPts(x0 - 10, S2, x1 + 10, S2 + 9), o: BR.sign, seed: seed + 1, closed: true, color: COL.swingRed});
+  items.push(snowCapItems(catmull([[x0 - 10, S2], [(x0 + x1) / 2, S2 - 1], [x1 + 10, S2]], 6), 8, seed + 2));
+  return items;
+}
+function snowGroundItems(g, seed){
+  // the ground under a thin first snow: a soft wavy white edge drawn over it, footprints of a bird
+  const r = mulberry32(seed), items = [], top = [];
+  for (let x = -900; x <= VW + 900; x += 16) top.push([x, g - 4 - Math.abs(Math.sin(x * 0.021 + 1)) * 4 - r() * 1.5]);
+  items.push({pts: top, o: BR.fine, seed, color: COL.snowEdge});
+  for (let k = 0; k < 6; k++){ const x = 300 + k * 26 + r() * 6, y = g - 2 + (k % 2) * 4; items.push({pts: [[x - 4, y - 3], [x, y], [x + 4, y - 3]], o: BR.grain, seed: seed + 10 + k}); items.push({pts: [[x, y], [x, y - 5]], o: BR.grain, seed: seed + 30 + k}); }
   return items;
 }
 
@@ -1909,7 +2330,7 @@ const STAGES = [
   {
     // the first frost. a corner of a fence: a wasp still comes by over it, a grasshopper heavy enough to tear through lands in the corner,
     // and there is little silk. a small web in the corner, its centre right by the grasshopper, keeps under the wasp's way
-    id: 'frost', season: 7, noCast: true, name: '첫서리', wind: [-60, -5], budget: 800, destroyer: 'strap', needBridge: false, bird: true,
+    id: 'frost', season: 7, noCast: true, name: '첫서리', wind: [-60, -5], budget: 800, destroyer: 'strap', needBridge: false,
     intro: '첫서리가 내렸어요. 말벌도, 무거운 메뚜기도 와요. 실은 조금밖에 없어요.',
     clue(){
       const h = heavyClue(); if (h) return h;
@@ -1956,7 +2377,308 @@ const STAGES = [
       ];
       return {start: nearestOf(rail, 110, ry), art, objs: [px + 8, 200, 60]};
     }
+  },
+  {
+    // sleet slants in under a shop's awning on the wind. a thread out in it is soaked through and parts in a moment, so the web has to fit
+    // in the dry wedge under the canvas, which narrows toward the ground. a red stool out in the sleet looks like a good place to fasten to
+    id: 'sleet', season: 8, noCast: true, needBridge: false, name: '진눈깨비', wind: [-70, -5], budget: 3600, destroyer: 'shove',
+    intro: '진눈깨비가 비스듬히 들이쳐요. 젖는 데로 지나가는 실은 금방 끊어져요. 차양 밑 마른 데에만 쳐요.',
+    clue(){
+      if (stageLate() && uncovered() > 0) return '마른 데는 아래로 갈수록 좁아져요. 가운데를 차양 쪽으로 올리고, 살은 벽과 차양, 접이식 팔에 걸어요.';
+      return '';
+    },
+    bugs: [{type: 'fly', at: [212, 362], delay: 0.5}, {type: 'midge', at: [282, 410], delay: 1.3}, {type: 'fly', at: [180, 500], delay: 2.1}, {type: 'midge', at: [246, 476], delay: 2.9}],
+    build(){
+      const g = GROUND, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const pipe = addSurface([[SHOP.pipe, g], [SHOP.pipe, SHOP.hy + 16]], 1, K_SURF, false);
+      joinSurf(pipe[0], nearestOf(ground, SHOP.pipe, g));
+      const under = awningPts(0).map(([x, y]) => [x, y + 15]);
+      const aw = addSurface(under, 0, K_SURF, false);
+      joinSurf(pipe[pipe.length - 1], aw[0]);
+      const val = addSurface([[SHOP.tip[0] + 1, SHOP.tip[1] + 16], [SHOP.tip[0] + 2, SHOP.tip[1] + 33]], 0, K_SURF, false);
+      joinSurf(aw[aw.length - 1], val[0]);
+      const arm = addSurface([SHOP.arm0, SHOP.armTip], 2, K_SURF, false);
+      joinSurf(arm[0], nearestOf(pipe, SHOP.arm0[0], SHOP.arm0[1])); joinSurf(arm[arm.length - 1], nearestOf(aw, SHOP.armTip[0], SHOP.armTip[1]));
+      const st = stoolItems(318, 2601), stool = addSurface(st.outline, 3, K_SURF, true);
+      joinSurf(stool[0], nearestOf(ground, X[stool[0]], g));
+      const crate = addSurface([[116, g], [116, g - 52], [178, g - 52], [178, g]], 4, K_SURF, false);
+      joinSurf(crate[0], nearestOf(ground, 116, g)); joinSurf(crate[crate.length - 1], nearestOf(ground, 178, g));
+      // the dry place: under the canvas, and down along the slant of the sleet from the front of the awning
+      const tip = [SHOP.tip[0] + 3, SHOP.tip[1] + 18], foot = [tip[0] - 0.42 * (g - tip[1]), g];
+      const dry = [[-900, SHOP.hy + 14], ...under.map(([x, y]) => [x, y - 1]), tip, foot, [-900, g]];
+      const top = awningPts(0);
+      const roof = [[-900, -400], [SHOP.wall, -400], ...top.map(([x, y]) => [x, y - 12]), [tip[0] + 4, SHOP.tip[1]], tip, ...under.slice().reverse(), [-900, SHOP.hy + 16]];
+      const r = mulberry32(2611), wet = [];
+      for (let k = 0; k < 7; k++){ const x = 230 + r() * 300, w = 20 + r() * 40; wet.push({pts: [[x - w / 2, g + 3], [x + w / 2, g + 3]], o: BR.grain, seed: 2620 + k, color: rgbaOf(COL.water, 0.5)}); }
+      const art = [
+        makeLayer(-1, shopItems(2631)),
+        makeLayer(4, crateItems(116, 178, g - 52, 2641)),
+        makeLayer(3, st.items),
+        makeLayer(-1, [...pavementItems(g, 2651), ...slushItems(200, VW + 40, g, 16, 2661), ...wet]),
+        makeLayer(2, armItems(2671)),
+        makeLayer(1, []),
+        makeLayer(0, awningItems(2681))
+      ];
+      return {start: nearestOf(pipe, SHOP.pipe, 700), art, objs: [240, SHOP.pipe, 230, 318, 147], dry,
+        sleet: {dir: [-0.42 / Math.hypot(0.42, 1), 1 / Math.hypot(0.42, 1)], v: 560, rate: 190, roof, edge: [tip, foot]}};
+    }
   }
+,
+  {
+    // an umbrella someone threw out, left open by a wall with most of its cloth torn off: its ribs are spokes already, so all there is to do
+    // is wind rings round them. but on one side the ribs are bent short, and the rings stop there until frame lines are put in for them
+    id: 'umbrella', season: 9, noCast: true, needBridge: false, name: '버려진 우산', wind: [60, -5], budget: 3400, destroyer: 'tongs',
+    intro: '누가 버리고 간 우산이에요. 우산살이 거미줄 살 노릇을 해요. 그런데 한쪽 살이 부러져 있어요.',
+    clue(){
+      if (stats.sticky > 0 && uncovered() > 0) return '부러진 우산살에서 끈끈이가 멈춰요. 우산 가운데에서 부러진 살과 같은 방향으로 뼈대실을 쳐서, 살을 대걸레 자루나 종이 상자까지 길게 이어 주세요.';
+      return '';
+    },
+    bugs: [{type: 'fly', at: [338, 466], delay: 0.5}, {type: 'gnat', at: [142, 522], delay: 1.2}, {type: 'fly', at: [352, 612], delay: 1.9}, {type: 'gnat', at: [180, 640], delay: 2.6}],
+    build(){
+      const g = GROUND, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const rim = addSurface(umbRim(), 0, K_SURF, false), center = addSurface([UMB.c], 0, K_SURF, false)[0];
+      const tips = UMB.ribs.map(([d, f], k) => { const e = umbRibEnd(k); return f < 1 ? addSurface([e], 0, K_SURF, false)[0] : nearestOf(rim, e[0], e[1]); });
+      const box = addSurface([[60, g], [60, 708], [212, 708], [212, g]], 1, K_SURF, false);
+      joinSurf(box[0], nearestOf(ground, 60, g)); joinSurf(box[box.length - 1], nearestOf(ground, 212, g));
+      joinSurf(rim[rim.length - 1], nearestOf(box, X[rim[rim.length - 1]], 708));
+      const mop = addSurface([[64, g - 30], [98, 318]], 2, K_SURF, false);
+      joinSurf(mop[0], nearestOf(ground, 60, g));
+      const art = [
+        makeLayer(-1, blockWallItems(330, 2701)),
+        makeLayer(2, mopItems(64, 98, 318, 2711)),
+        makeLayer(1, cardboardItems(60, 212, 708, 2721)),
+        makeLayer(-1, pavementItems(g, 2731)),
+        makeLayer(0, umbrellaItems(2741))
+      ];
+      return {start: nearestOf(ground, 470, g), art, objs: [262, 136, 80], umb: {center, tips}};
+    },
+    pre(info){
+      // the ribs: frame lines that are there from the start, fixed to the umbrella, drawn as its ribs rather than as silk
+      for (const tip of info.umb.tips){
+        const ch = preLine(info.umb.center, tip, 'drag', 0.99); ch.hidden = true; ch.rib = true;
+        for (const n of ch.nodes){ if (PIN[n]) continue; PIN[n] = 1; BX[n] = X[n]; BY[n] = Y[n]; OBJ[n] = 0; }
+      }
+    }
+  }
+,
+  {
+    // the eaves again, in winter. the big icicle in the middle is frozen hard, but the ones either side of it drip in the noon sun, and a
+    // thread across a drip is cut. the web has to stand tall and narrow between the two drips, its spokes steep, rings wound in short arcs
+    id: 'icicle', season: 10, noCast: true, needBridge: false, name: '고드름', wind: [44, -5], budget: 1900, destroyer: 'stick',
+    intro: '처마에 고드름이 달렸어요. 가운데 큰 고드름은 꽁꽁 얼었는데, 양옆 고드름에서는 물이 떨어져요.',
+    clue(){
+      if (stageLate() && uncovered() > 0) return '물방울 두 줄 사이는 좁아요. 가운데 고드름에서 장독까지 세로로 길게 치고, 살도 위아래로만 뻗어 보세요.';
+      return '';
+    },
+    bugs: [{type: 'fly', at: [252, 384], delay: 0.5}, {type: 'gnat', at: [280, 456], delay: 1.3}, {type: 'gnat', at: [246, 588], delay: 2.1}, {type: 'fly', at: [272, 640], delay: 2.9}],
+    build(){
+      const g = GROUND, B = ICE.beam, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const beam = addSurface([[-40, B], [VW + 40, B]], 0, K_SURF, false);
+      const pL = addSurface([[70, g], [70, B]], 1, K_SURF, false), pR = addSurface([[478, g], [478, B]], 2, K_SURF, false);
+      joinSurf(pL[0], nearestOf(ground, 70, g)); joinSurf(pL[pL.length - 1], nearestOf(beam, 70, B));
+      joinSurf(pR[0], nearestOf(ground, 478, g)); joinSurf(pR[pR.length - 1], nearestOf(beam, 478, B));
+      const M = ICE.mid, mid = addSurface(iciclePts(M.x, M.top, M.len, M.w, 2801), 3, K_SURF, true);
+      joinSurf(nearestOf(mid, M.x - 6, B), nearestOf(beam, M.x - 6, B)); joinSurf(nearestOf(mid, M.x + 6, B), nearestOf(beam, M.x + 6, B));
+      const sides = ICE.side.map((I, k) => { const s = addSurface(iciclePts(I.x, I.top, I.len, I.w, 2811 + k), 6 + k, K_SURF, true); joinSurf(nearestOf(s, I.x, B), nearestOf(beam, I.x, B)); return s; });
+      const c1 = crockItems(262, 104, 92, 2821), c2 = crockItems(424, 78, 64, 2831);
+      const s1 = addSurface(c1.outline, 4, K_SURF, true), s2 = addSurface(c2.outline, 5, K_SURF, true);
+      joinSurf(s1[0], nearestOf(ground, X[s1[0]], g)); joinSurf(s2[0], nearestOf(ground, X[s2[0]], g));
+      const roofSnow = [], edge = []; for (let x = -500; x <= VW + 500; x += 10) edge.push([x, eaveY(x) - 9]);
+      roofSnow.push(snowCapItems(edge, 13, 2841));
+      const lid = (c, s) => snowCapItems(catmull([[c.top[0] - 30, c.top[1] + 2], [c.top[0], c.top[1] - 1], [c.top[0] + 30, c.top[1] + 2]], 4), 9, s);
+      const smallIce = ICE.small.flatMap(([x, len, w], k) => icicleItems(x, eaveY(x) + 2, len, w, 2851 + k * 7));
+      const art = [
+        makeLayer(-1, [...eaveItems(2861, B), ...roofSnow, ...smallIce]),
+        makeLayer(1, pillarItems(60, B, 2871)), makeLayer(2, pillarItems(488, B, 2881)),
+        makeLayer(4, [...c1.items, lid(c1, 2891)]), makeLayer(5, [...c2.items, lid(c2, 2893)]),
+        makeLayer(-1, yardSnowItems(g, 2895)),
+        makeLayer(3, icicleItems(M.x, M.top, M.len, M.w, 2801)),
+        makeLayer(6, icicleItems(ICE.side[0].x, ICE.side[0].top, ICE.side[0].len, ICE.side[0].w, 2811)),
+        makeLayer(7, icicleItems(ICE.side[1].x, ICE.side[1].top, ICE.side[1].len, ICE.side[1].w, 2812))
+      ];
+      const drips = ICE.side.map((I, k) => ({x: I.x, y0: I.top + I.len + 2, y1: g - 3, every: 1.05 + k * 0.12, ph: 0.3 + k * 0.45, ice: 6 + k}));
+      return {start: nearestOf(pL, 70, 740), art, objs: [270, 60, 488, M.x, 262, 424, ICE.side[0].x, ICE.side[1].x], drips,
+        icicles: [{o: 3, x: M.x, top: M.top, len: M.len, w: M.w, nodes: mid}, {o: 6, ...ICE.side[0], nodes: sides[0], drip: 0}, {o: 7, ...ICE.side[1], nodes: sides[1], drip: 1}]};
+    }
+  }
+,
+  {
+    // a subway vent on a city pavement breathes warm air straight up. midges dance in it, high up, out of reach of everything but the sign
+    // hanging over it. a line let out on the vent's grate goes straight up in the warm air and catches on the sign
+    id: 'vent', season: 11, name: '환풍구', wind: [-24, -4], budget: 3600, destroyer: 'coat',
+    intro: '환풍구에서 따뜻한 바람이 위로 올라와요. 깔따구들이 그 바람 속에서 놀아요.',
+    clue(){
+      if (stats.bridges === 0 && (buildT > 30 || stageTries > 0)) return '환풍구 철망 위에서 실을 날려 보세요. 올라가는 바람을 타고 실이 위로 날아가요.';
+      if (stageLate() && uncovered() > 0) return '간판에서 환풍구까지 세로줄을 몇 개 걸어요. 가운데는 깔따구들 한복판에 두세요.';
+      return '';
+    },
+    bugs: [{type: 'midge', at: [216, 430], delay: 0.5}, {type: 'midge', at: [270, 474], delay: 1.2}, {type: 'midge', at: [226, 552], delay: 1.9}, {type: 'midge', at: [282, 600], delay: 2.6}],
+    build(){
+      const g = GROUND, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const {x0, x1, top} = VENT;
+      const box = addSurface([[x0, g], [x0 + 4, top], [x1 - 4, top], [x1, g]], 0, K_SURF, false);
+      joinSurf(box[0], nearestOf(ground, x0, g)); joinSurf(box[box.length - 1], nearestOf(ground, x1, g));
+      const [sx0, sy0, sx1, sy1] = VENT.sign;
+      const sign = addSurface([[sx0, sy0], [sx1, sy0], [sx1, sy1], [sx0, sy1]], 1, K_SURF, true);
+      const br = addSurface([[sx0 - 14, VENT.bracket], [VENT.wall, VENT.bracket]], 1, K_SURF, false);
+      joinSurf(nearestOf(sign, sx0 + 16, sy0), nearestOf(br, sx0 + 16, VENT.bracket)); joinSurf(nearestOf(sign, sx1 - 16, sy0), nearestOf(br, sx1 - 16, VENT.bracket));
+      const hy = hydrantItems(76, 3001), hyd = addSurface(hy.outline, 2, K_SURF, false);
+      joinSurf(hyd[0], nearestOf(ground, X[hyd[0]], g)); joinSurf(hyd[hyd.length - 1], nearestOf(ground, X[hyd[hyd.length - 1]], g));
+      const bol = addSurface([[408, g], [408, g - 92]], 3, K_SURF, false); joinSurf(bol[0], nearestOf(ground, 408, g));
+      const art = [
+        makeLayer(-1, storefrontItems(3011)),
+        makeLayer(1, ventSignItems(3021)),
+        makeLayer(2, hy.items), makeLayer(3, bollardItems(408, 92, 3031)),
+        makeLayer(-1, pavementItems(g, 3041)),
+        makeLayer(0, ventItems(3051))
+      ];
+      return {start: nearestOf(ground, 110, g), art, objs: [240, 260, 76, 408],
+        updraft: {x0: x0 + 18, x1: x1 - 18, y0: sy0 - 70, y1: top, v: 240}};
+    }
+  }
+,
+  {
+    // a bare street tree wound with little lights. winter moths go round the two bright clusters of them, far apart: one web has to reach
+    // across both of their rounds, or two webs are needed, and there is not much silk
+    id: 'lights', season: 12, noCast: true, needBridge: false, name: '가로수 조명', wind: [-40, -5], budget: 3600, destroyer: 'cable',
+    intro: '가로수에 꼬마전구가 감겨 있어요. 겨울자나방들이 불빛 덩어리 둘레를 빙빙 돌아요.',
+    clue(){
+      const left = stage.bugs.map((d, i) => BUGT[d.type].orbit && !orbitHot[i]).filter(Boolean).length;
+      if (left && stats.sticky > 0) return '끈끈이가 나방 길을 한 군데만 가로질러도 붙어요. 두 나방 길 사이에 가운데를 두면 한 바퀴로 둘 다 닿을 수 있어요.';
+      if (stageLate() && uncovered() > 0) return '파리 둘도 잊지 말아요. 두 불빛 사이에서 바퀴를 크게 감아 보세요.';
+      return '';
+    },
+    bugs: [{type: 'wmoth', ...mothWay(LIGHTS.A, 64, 40, 2, [-80, 240], [-80, 460]), delay: 0.6}, {type: 'fly', at: [306, 458], delay: 1.3},
+      {type: 'wmoth', ...mothWay(LIGHTS.B, 58, 38, 2, [VW + 90, 470], [VW + 90, 680]), delay: 1.9}, {type: 'fly', at: [208, 592], delay: 2.6}],
+    build(){
+      const g = GROUND, T = LIGHTS.trunk, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const trunk = addSurface([[T, g], [T + 2, 420], [T - 2, 150]], 0, K_SURF, false); joinSurf(trunk[0], nearestOf(ground, T, g));
+      const b1 = addSurface(catmull(LIGHTS.b1, 6), 0, K_SURF, false); joinSurf(b1[0], nearestOf(trunk, LIGHTS.b1[0][0], LIGHTS.b1[0][1]));
+      const b2 = addSurface(catmull(LIGHTS.b2, 6), 0, K_SURF, false); joinSurf(b2[0], nearestOf(trunk, LIGHTS.b2[0][0], LIGHTS.b2[0][1]));
+      const bn = benchItems(56, 246, 3201), bench = addSurface(bn.outline, 1, K_SURF, false);
+      joinSurf(bench[0], nearestOf(ground, 56, g)); joinSurf(bench[bench.length - 1], nearestOf(ground, 246, g));
+      const L2 = lightStringItems(3211);
+      const art = [
+        makeLayer(-1, [], lightGlow(L2.bulbs)),
+        makeLayer(0, [...bareTreeItems(3221), ...L2.items], drawBulbs(L2.bulbs)),
+        makeLayer(1, bn.items),
+        makeLayer(-1, pavementItems(g, 3231))
+      ];
+      return {start: nearestOf(ground, 470, g), art, objs: [T, 150]};
+    }
+  }
+,
+  {
+    // a bitter wind. low behind the hoarding, out of it, an old spider has the best spot. ours has to go out between the pole and its guy wire,
+    // and while it is tried the wind comes on hard: a long line held only at its ends bows out and parts, short lines from several sides hold
+    id: 'gale', season: 13, noCast: true, needBridge: false, name: '칼바람', wind: [-74, -5], budget: 2700, destroyer: 'bag',
+    gale: {t0: 0.3, t1: 1.3, t2: 4.8, t3: 5.8, k: 2.5, rate: 1.3, bow: 260},
+    intro: '칼바람이 불어요. 정착하는 동안 센 바람이 한 번 몰아쳐요. 바람 안 드는 자리에는 벌써 선배 거미가 있어요.',
+    clue(){
+      if (stageTries > 0 && testBroken > 0) return '정착할 때 센 바람이 한 번 몰아쳐요. 중간에 받쳐 주는 줄 없이 길게 뻗은 줄은 끊어져요. 기둥과 지선에 짧은 줄을 여러 개 걸어 받쳐 주세요.';
+      if (stageLate() && uncovered() > 0) return '기둥과 지선 사이 좁은 데에 쳐요. 가운데에서 양쪽으로 짧은 살을 많이 뻗어요.';
+      return '';
+    },
+    bugs: [{type: 'fly', at: [296, 488], delay: 0.6}, {type: 'fly', at: [336, 540], delay: 1.5}, {type: 'gnat', at: [270, 590], delay: 2.4}, {type: 'fly', at: [322, 606], delay: 3.3}],
+    build(){
+      const g = GROUND, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const pole = addSurface([[GALE.pole, g], [GALE.pole, 120]], 0, K_SURF, false); joinSurf(pole[0], nearestOf(ground, GALE.pole, g));
+      const guy = addSurface([GALE.guyTop, GALE.guyFoot], 1, K_SURF, false);
+      joinSurf(guy[0], nearestOf(pole, GALE.guyTop[0], GALE.guyTop[1])); joinSurf(guy[guy.length - 1], nearestOf(ground, GALE.guyFoot[0], g));
+      const ho = addSurface([[GALE.hoard, g], [GALE.hoard, GALE.hoardTop], [VW + 40, GALE.hoardTop]], 2, K_SURF, false); joinSurf(ho[0], nearestOf(ground, GALE.hoard, g));
+      const art = [
+        makeLayer(2, hoardingItems(3401)),
+        makeLayer(0, poleItems(3411)),
+        makeLayer(1, guyItems(3421)),
+        makeLayer(-1, [...pavementItems(g, 3431), ...slushItems(-20, VW + 20, g, 6, 3441)])
+      ];
+      return {start: nearestOf(ground, 230, g), art, objs: [GALE.pole, 240, 500], pole, ho, ground};
+    },
+    pre(info){
+      // the senior's web: a hub between the pole and the hoarding, spokes all round, close rings
+      const P = (ids, x, y) => nearestOf(ids, x, y);
+      const base = makeForeignChain(P(info.pole, GALE.pole, 652), P(info.ho, GALE.hoard, 662), 'drag');
+      const hub = base.nodes[Math.round(base.nodes.length * 0.5)], hx = X[hub], hy = Y[hub];
+      const spokes = [base];
+      for (const [ids, x, y] of [[info.pole, GALE.pole, 560], [info.pole, GALE.pole, 760], [info.ho, GALE.hoard, 560], [info.ho, GALE.hoard, 770], [info.ground, 400, GROUND], [info.ground, 446, GROUND], [info.ho, GALE.hoard, 470]])
+        spokes.push(makeForeignChain(hub, P(ids, x, y), 'drag'));
+      // each spoke as a list of nodes going out from the hub, in order round the hub
+      const arms = [];
+      for (const ch of spokes){
+        const n = ch.nodes, k = n.indexOf(hub);
+        if (k > 0) arms.push(n.slice(0, k + 1).reverse());
+        if (k < n.length - 1) arms.push(n.slice(k));
+      }
+      arms.sort((a, b) => Math.atan2(Y[a[a.length - 1]] - hy, X[a[a.length - 1]] - hx) - Math.atan2(Y[b[b.length - 1]] - hy, X[b[b.length - 1]] - hx));
+      for (let r = 16; r <= 46; r += 7.5){
+        const at = arms.map(A => { let b = -1, bd = 1e9; for (const n of A){ const d = Math.abs(Math.hypot(X[n] - hx, Y[n] - hy) - r); if (d < bd){ bd = d; b = n; } } return b; });
+        for (let k = 0; k < at.length; k++){ const a = at[k], b = at[(k + 1) % at.length]; if (a >= 0 && b >= 0 && a !== b) makeForeignChain(a, b, 'sticky', 0.99); }
+      }
+      seniorInit(hub, {sc: 1.32, body: '#ead9a0', stripe: '#4a4540', deep: '#cdb468', miss: 6, say: -1});
+    }
+  }
+,
+  {
+    // inside a greenhouse, warm and still. whiteflies everywhere among the strawberries: no catch here is hard, there are just a great many,
+    // all round. there is silk enough for a big web, wound ring after ring. it comes out well. the spider takes a picture of it
+    id: 'greenhouse', season: 14, noCast: true, needBridge: false, noSlip: true, photo: true, name: '비닐하우스', wind: [12, -2], budget: 14000, destroyer: 'vinyl',
+    intro: '비닐하우스 안은 따뜻하고 바람이 없어요. 가루이가 많아요. 실은 넉넉해요. 크게, 촘촘하게 쳐 봐요.',
+    clue(){
+      if (stageLate() && uncovered() > 0) return '가루이가 가운데에서 가까운 데부터 먼 데까지 골고루 있어요. 살을 많이 걸고 바퀴를 촘촘하게 감아요.';
+      return '';
+    },
+    bugs: [[10, 34, 0.4], [148, 46, 0.9], [-75, 60, 1.4], [76, 74, 1.9], [-155, 88, 2.4], [-5, 100, 2.9], [206, 112, 3.4], [-105, 124, 3.9], [118, 136, 4.4], [-40, 140, 4.9], [170, 136, 5.4]]
+      .map(([deg, r, delay]) => ({type: 'whitefly', at: [270 + Math.cos(deg * Math.PI / 180) * r, 446 + Math.sin(deg * Math.PI / 180) * r * 0.92], delay})),
+    build(){
+      const g = GROUND, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const tie = addSurface([[-40, GH.tie], [VW + 40, GH.tie]], 0, K_SURF, false);
+      const [x0, x1] = GH.bedX, bed = addSurface([[x0, g], [x0, GH.bed], [x1, GH.bed], [x1, g]], 1, K_SURF, false);
+      joinSurf(bed[0], nearestOf(ground, x0, g)); joinSurf(bed[bed.length - 1], nearestOf(ground, x1, g));
+      const strings = GH.strings.map((x, k) => { const s = addSurface([[x, GH.tie + 2], [x + 1, GH.bed]], 2 + k, K_SURF, false); joinSurf(s[0], nearestOf(tie, x, GH.tie)); joinSurf(s[s.length - 1], nearestOf(bed, x, GH.bed)); return s; });
+      void strings;
+      const art = [
+        makeLayer(-1, greenhouseItems(3601)),
+        makeLayer(1, strawberryBedItems(3611)),
+        makeLayer(-1, yardSnowItems(g, 3621).slice(0, 1))
+      ];
+      return {start: nearestOf(bed, 470, GH.bed), art, objs: [270, 270, GH.strings[0], GH.strings[1]]};
+    }
+  }
+,
+  {
+    // the first snow, in an empty playground. while the web is tried the snow settles on the sticky silk: a stretch of ring between two
+    // spokes far apart sags under it and parts. the spokes have to be close, all round. afterwards a bird comes
+    id: 'firstsnow', season: 15, noCast: true, needBridge: false, name: '첫눈', wind: [30, -4], budget: 5900, destroyer: 'pusher', bird: true,
+    snow: {rise: 4.5, f: 26, span: 46, rate: 0.75}, snowfall: 90,
+    intro: '첫눈이 와요. 정착하는 동안 눈이 끈끈이 위에 쌓여요. 살과 살 사이가 넓으면 그 사이 끈끈이가 눈 무게를 못 버텨요.',
+    clue(){
+      if (stageTries > 0 && testBroken > 0) return '눈 무게에 끊어진 끈끈이는 살과 살 사이가 넓은 데예요. 바깥 바퀴까지 살을 촘촘하게 뻗어 주세요.';
+      if (stageLate() && uncovered() > 0) return '그네 줄과 가로대, 땅에 살을 촘촘하게 걸어요. 바퀴가 크면 살도 더 많아야 해요.';
+      return '';
+    },
+    bugs: [{type: 'gnat', at: [270, 340], delay: 0.8}, {type: 'gnat', at: [348, 470], delay: 1.8}, {type: 'fly', at: [206, 520], delay: 2.8}, {type: 'gnat', at: [318, 586], delay: 3.8}],
+    build(){
+      const g = GROUND, B = SWING.bar, ground = addSurface([[-60, g], [VW + 60, g]], -1, K_GROUND, false);
+      const bar = addSurface([[SWING.legs[0][1] - 26, B], [SWING.legs[1][1] + 26, B]], 0, K_SURF, false);
+      const legs = SWING.legs.flatMap(([a, b]) => [a, b].map(x => { const l = addSurface([[x, g], [(a + b) / 2, B + 4]], 1, K_SURF, false); joinSurf(l[0], nearestOf(ground, x, g)); joinSurf(l[l.length - 1], nearestOf(bar, (a + b) / 2, B)); return l; }));
+      void legs;
+      const sw = SWING.swings.map(([x0, x1], k) => {
+        const o = 2 + k, L = addSurface([[x0, B + 4], [x0, SWING.seat]], o, K_SURF, false), R2 = addSurface([[x1, B + 4], [x1, SWING.seat]], o, K_SURF, false);
+        const seat = addSurface([[x0 - 10, SWING.seat], [x1 + 10, SWING.seat]], o, K_SURF, false);
+        joinSurf(L[0], nearestOf(bar, x0, B)); joinSurf(R2[0], nearestOf(bar, x1, B));
+        joinSurf(L[L.length - 1], nearestOf(seat, x0, SWING.seat)); joinSurf(R2[R2.length - 1], nearestOf(seat, x1, SWING.seat));
+        return {L, R2, seat};
+      });
+      void sw;
+      const art = [
+        makeLayer(1, swingFrameItems(3801)),
+        makeLayer(2, swingItems(0, 3811)), makeLayer(3, swingItems(1, 3821)),
+        makeLayer(-1, [...yardSnowItems(g, 3831).slice(0, 1), ...snowGroundItems(g, 3841)])
+      ];
+      return {start: nearestOf(ground, 470, g), art, objs: [270, 270, 203, 337]};
+    }
+  }
+
 ];
 
 /* ---------- season: each stage a little later in the year; it is heard (birds, cicadas, crickets) and seen in what drifts by ---------- */
@@ -1968,7 +2690,16 @@ const SEASONS = [
   {birds: 0.25, cicada: 0, crickets: 0.5, road: 1, fall: 'dust', minor: true, motes: 'leaf'},    // autumn afternoon
   {birds: 0, cicada: 0, crickets: 1, road: 1.1, fall: 'dust', minor: true, motes: 'leaf'},       // autumn evening
   {birds: 0.4, cicada: 0, crickets: 0.25, road: 0.9, fall: 'dew', minor: true, motes: 'leaf'},   // late autumn morning
-  {birds: 0.25, cicada: 0, crickets: 0, road: 0.9, fall: 'dew', minor: true, motes: 'leaf'}      // first frost
+  {birds: 0.25, cicada: 0, crickets: 0, road: 0.9, fall: 'dew', minor: true, motes: 'leaf'},     // first frost
+  {birds: 0.1, cicada: 0, crickets: 0, road: 1.0, fall: 'dew', minor: true, motes: 'none', bed: 'sleet'},   // sleet, the start of winter
+  {birds: 0.2, cicada: 0, crickets: 0, road: 0.8, fall: 'dust', minor: true, motes: 'none'},                // a cold clear morning
+  {birds: 0.35, cicada: 0, crickets: 0, road: 0.7, fall: 'dew', minor: true, motes: 'none'},                // icicles in the noon sun
+  {birds: 0, cicada: 0, crickets: 0, road: 1.35, fall: 'dust', minor: true, motes: 'none', bed: 'vent'},     // a city pavement at evening
+  {birds: 0, cicada: 0, crickets: 0, road: 0.8, fall: 'dust', minor: true, motes: 'none'},                   // a winter night
+  {birds: 0, cicada: 0, crickets: 0, road: 0.6, fall: 'dust', minor: true, motes: 'none', wind: 2.4},        // a bitter wind
+  {birds: 0.05, cicada: 0, crickets: 0, road: 0.25, fall: 'dew', minor: false, motes: 'none', bed: 'fan'},    // inside a greenhouse
+  {birds: 0.15, cicada: 0, crickets: 0, road: 0.4, fall: 'dew', minor: true, motes: 'snow'}                  // the first snow
+
 ];
 let seasonOverride = -1;
 function season(){ return SEASONS[seasonOverride >= 0 ? seasonOverride : clamp(stage && stage.season !== undefined ? stage.season : 0, 0, SEASONS.length - 1)]; }
@@ -2091,6 +2822,7 @@ function cutUnder(x, ya, yb){
   return any;
 }
 function crossesDrip(pts){
+  if (stageInfo && stageInfo.dry && crossesWet(pts)) return true;
   for (const d of drips) for (let k = 1; k < pts.length; k++){
     const a = pts[k - 1], b = pts[k];
     if ((a[0] - d.x) * (b[0] - d.x) > 0) continue;
@@ -2132,7 +2864,7 @@ function windVec(){
 }
 function physics(dt){
   const n = X.length, g = grav * dt * dt, gT = Math.min(grav, THREAD_G) * dt * dt, d2 = dt * dt;
-  const w = windVec(), wf = 0.18 + wreckWind * 1.6, tt = clock;
+  const w0 = windVec(), wf = (0.18 + wreckWind * 1.6) * windLoadK, tt = clock, UPD = !!(stageInfo && stageInfo.updraft);
   for (let o = 0; o < objBase.length; o++) OOFF[o] = objOffset(o);
   for (let i = 0; i < n; i++){
     if (DEAD[i]) continue;
@@ -2147,6 +2879,7 @@ function physics(dt){
     const inv = INV[i];
     let ax = FX[i] * inv, ay = FY[i] * inv, az = 0;
     if (KIND[i] === K_THREAD){
+      const w = UPD ? windAt(X[i], Y[i]) : w0;
       ax += w[0] * wf * (0.7 + 0.3 * Math.sin(tt * 1.3 + Y[i] * 0.02)) + wreckWind * 60 * Math.sin(tt * 2.1 + Y[i] * 0.03);
       ay += w[1] * wf + wreckWind * 50 * Math.sin(tt * 1.7 + X[i] * 0.02);
       az += 9 * Math.sin(tt * 0.9 + X[i] * 0.013 + Y[i] * 0.007) + wreckWind * 40 * Math.sin(tt * 1.4 + Y[i] * 0.02);
@@ -2189,7 +2922,8 @@ function checkBreaks(){
       const d = Math.hypot(X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i]);
       tot += d; const r = d / CR[c]; if (r > wr){ wr = r; worst = c; }
     }
-    if (worst >= 0 && (tot > ch.restTotal * ch.brk || wr > ch.brk * 2.4)) breakC(worst);
+    const bk = brkOf(ch);
+    if (worst >= 0 && (tot > ch.restTotal * bk || wr > bk * 2.4)) breakC(worst);
   }
 }
 function breakC(c){
@@ -2552,11 +3286,11 @@ function land(q){
 const SLIP = {cast: 0.18, lay: 0.1, layFall: 0.35, hang: 0.15};
 let slipCool = 0, slipForce = '';   // slipForce, for the test page only: 'never', 'always', or 'fall' (always, and a line being laid takes the spider with it)
 function slipRoll(kind){
-  if (phase !== 'build' || stage.tut || slipForce === 'never') return false;
+  if (phase !== 'build' || stage.tut || stage.noSlip || slipForce === 'never') return false;
   if (slipForce === 'always' || slipForce === 'fall') return true;
   return slipCool <= 0 && Math.random() < SLIP[kind];
 }
-function slipped(msg){ slipCool = rnd(20, 32); toast(msg, 2); }
+function slipped(msg){ slipCool = rnd(20, 32); toast(msg, 2); if (senior) seniorScold(); }
 function nearWater(x){ const w = stageInfo.water; return !!w && x > w[0] - 16 && x < w[1] + 16; }
 function snapSound(len, x){
   // a thread giving way: a dull pluck and the tick of it parting
@@ -2724,8 +3458,8 @@ function castUpdate(dt){
   const C = sp.cast;
   if (!isWalk(sp.c) || DEAD[C.node]){ sp.cast = null; relocate(); return; }
   C.t += dt;
-  const w = windVec();
-  turnTo(Math.atan2(-w[1], -w[0]), dt, 6);
+  const w = windVec(), UPD = !!stageInfo.updraft, ws = UPD ? windAt(sp.x, sp.y) : w;
+  turnTo(Math.atan2(-ws[1], -ws[0]), dt, 6);
   settleHold(dt);
   const s = spinneret(), P = C.pts;
   P[0].x = s[0]; P[0].y = s[1]; P[0].px = s[0]; P[0].py = s[1];
@@ -2742,7 +3476,8 @@ function castUpdate(dt){
     const vx = (p.x - p.px) * 0.9, vy = (p.y - p.py) * 0.9;
     p.px = p.x; p.py = p.y;
     const tx = Math.sin(clock * 2.1 + i * 0.37) * 22, ty = Math.cos(clock * 1.7 + i * 0.29) * 16 + 10;
-    p.x += vx + (w[0] * 0.9 + tx) * dt; p.y += vy + (w[1] * 0.9 + ty) * dt;
+    const wp = UPD ? windAt(p.x, p.y) : w;
+    p.x += vx + (wp[0] * 0.9 + tx) * dt; p.y += vy + (wp[1] * 0.9 + ty) * dt;
   }
   for (let it = 0; it < 6; it++) for (let i = 0; i < n - 1; i++){
     const a = P[i], b = P[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
@@ -2751,6 +3486,7 @@ function castUpdate(dt){
     const k = (d - 5) / d / ws;
     a.x += dx * k * wa; a.y += dy * k * wa; b.x -= dx * k * wb; b.y -= dy * k * wb;
   }
+  if (C.caught < 0 && stageInfo.dry){ for (let i = 3; i < n; i++) if (isWet(P[i].x, P[i].y)){ sleetCastSnap(); return; } }
   if (C.caught < 0){
     for (let i = n - 1; i >= 7; i--){
       const p = P[i];
@@ -3102,7 +3838,8 @@ function spiderForces(){
 }
 function startDestroyDrop(){
   // knocked off: the spider falls on its dragline, fastened to the nearest stem, post or branch that is still standing
-  let top = nearestStand(sp.x, sp.y, 220, i => PIN[i] && KIND[i] === K_SURF);
+  let top = nearestStand(sp.x, sp.y, 220, i => PIN[i] && KIND[i] === K_SURF && !(OBJ[i] >= 0 && objLift[OBJ[i]]));
+  sp.cam = 0;
   const kick = dz && dz.on ? (dz.kind === 'strap' ? 1 : dzKind().kick) : 0;
   for (const lg of sp.legs) unplant(lg);
   sp.lay = null; sp.cast = null; sp.spi = null;
@@ -3140,7 +3877,12 @@ const BUGT = {
   // a wasp is not caught: it flies through along its way, and if it touches sticky silk it tears the web
   wasp:   {name: '말벌', r: 7, m: 6, v: 0, hit: 0, approach: 0, buzz: 118, size: 1.95, lane: true, speed: 215},
   // a moth goes round and round a lamp: sticky silk anywhere across its round catches it
-  moth:   {name: '나방', r: 6, m: 1.4, v: 140, hit: 520, approach: 0, buzz: 64, size: 1.55, orbit: true, speed: 150}
+  moth:   {name: '나방', r: 6, m: 1.4, v: 140, hit: 520, approach: 0, buzz: 64, size: 1.55, orbit: true, speed: 150},
+  // winter kinds: a midge drawn like a gnat, a whitefly, a winter moth (it goes round a light like any moth)
+  midge:    {name: '깔따구', r: 3.4, m: 0.9, v: 220, hit: 480, approach: 1.25, buzz: 470, size: 1.0, glyph: 'gnat'},
+  whitefly: {name: '가루이', r: 3.4, m: 0.7, v: 190, hit: 420, approach: 1.3, buzz: 540, size: 1.0, glyph: 'whitefly'},
+  wmoth:    {name: '겨울자나방', r: 6, m: 1.3, v: 140, hit: 500, approach: 0, buzz: 60, size: 1.5, orbit: true, speed: 140, glyph: 'moth'}
+
 };
 function mothWay(c, rx, ry, laps, from, to){
   // a moth's way: in from off the picture, round the lamp (clockwise) so many times, and off again. only the round is drawn
@@ -3914,6 +4656,7 @@ function destroyerStep(){
     return;
   }
   const K = dzKind();
+  if (K.step) K.step(t);
   if (K.land && !dz.landed && t >= K.land){ dz.landed = true; if (K.onLand) K.onLand(); else { thump(0.9); noiseHit(0.3, 900, 160, 0.6, 0.32, 'lowpass'); vib([30, 20, 18]); } }
   if (t > K.end) return;
   const P = K.pose(t), Pp = K.pose(Math.max(0, t - STEP)), subP = [];
@@ -4307,6 +5050,7 @@ const HOP_T = 0.46, CHEER_T = 2.3, HOME_V = SPEED * 0.62, AFTER_HOME = 0.3;
 const LIVE_NONE = 1 / 3, LIVE_MIN = 0.5, LIVE_MAX = 4.7;
 let clr = null;
 function startClear(){
+  if (stage.photo){ startPhotoClear(); return; }
   phase = 'clear'; phaseT = 0;
   for (const b of bugs) if (b.state === 'stuck') buzzSet(b.voice, 0, 0);
   clr = {step: 'cheer', t: 0, T: 0, hops: 0, path: null, k: 0, home: false, ev: [], strike: 0, gust: 0, calm: 0};
@@ -4338,6 +5082,7 @@ function clearUpdate(dt){
   const C = clr; C.t += dt; C.T += dt;
   for (const e of C.ev) if (!e.done && C.T >= e.t){ e.done = true; e.fn(); }
   if (C.T >= C.strike){ endCheer(); startSwipe(true); return; }
+  if (C.photo && C.step !== 'cheer'){ photoClearUpdate(dt); return; }
   if (sp.state !== 'walk' || !isWalk(sp.c)){
     // knocked loose: no dance; knocked loose while it lives in its web, whoever is passing comes at once rather than leave it hanging there
     endCheer();
@@ -4479,7 +5224,7 @@ function spend(ch, group){
 function refreshStats(){
   stats.bridges = 0; stats.drops = 0; stats.lays = 0; stats.sticky = 0;
   for (const ch of CHAINS){
-    if (ch.dead) continue;
+    if (ch.dead || ch.foreign || ch.hidden) continue;
     if (ch.how === 'cast') stats.bridges++;
     else if (ch.how === 'drop') stats.drops++;
     else if (ch.how === 'lay' && ch.type === 'drag') stats.lays++;
@@ -4642,7 +5387,7 @@ function loadStage(i){
   if (bugs.length) stopBuzzes();
   titleT = 99; titleIntro = null;
   stageIdx = i; stage = STAGES[i];
-  resetWorld();
+  resetWorld(); stageReset();
   fxr = mulberry32(1234 + i * 77);
   stageInfo = stage.build(); worldArt = stageInfo.art; objBase = stageInfo.objs;
   objShake = objBase.map(() => ({amp: 0, t0: -9, ax: 1, ay: 0}));
@@ -4670,6 +5415,7 @@ function loadStage(i){
   if (stageInfo.startT !== undefined && isWalk(sp.c)){ sp.t = stageInfo.startT; const p = edgePos(); sp.x = p[0]; sp.y = p[1]; }
   snapLegPose();
   initMotes();
+  stageLoaded();
   if (stage.intro) toast(stage.intro, 4);
 }
 function startTest(){
@@ -4680,12 +5426,14 @@ function startTest(){
   phase = 'test'; phaseT = 0; testT = 0; testBroken = 0; lastImpact = -1;
   bugs = makeBugs();
   if (stageInfo.dips) testVisit();
+  if (senior && !senior.scolded) seniorScold(0.5);
 }
 function evaluate(){
   const need = bugs.filter(b => !b.lane), caught = need.filter(b => b.state === 'stuck').length, torn = bugs.some(b => b.lane && b.fail);
   result = {pass: caught >= need.length && !torn, caught, need: need.length, used: usedSilk(), broken: testBroken};
-  if (result.pass){ markCleared(); startClear(); return; }   // no card: the spider shows it
+  if (result.pass){ markCleared(); if (senior) seniorPraise(); startClear(); return; }   // no card: the spider shows it
   stageTries++;
+  if (senior) seniorScold(0.9);
   phase = 'result'; phaseT = 0;
   pluck(196, 0.24);
   for (const b of bugs) if (b.state === 'stuck') buzzSet(b.voice, 0, 0);
@@ -4722,6 +5470,7 @@ const LEAF_COLS = ['#d98a2b', '#e0a83a', '#c9562a', '#b9a23a'];
 function initMotes(){
   const r = mulberry32(77 + stageIdx), leaf = season().motes === 'leaf';
   motes = [];
+  if (season().motes === 'none' || season().motes === 'snow') return;
   for (let k = 0; k < (leaf ? 6 : 7); k++) motes.push({x: r() * VW, y: 170 + r() * 560, ph: r() * TAU, leaf, rot: r() * TAU, spin: (r() - 0.5) * 5, col: LEAF_COLS[k % LEAF_COLS.length]});
 }
 function motesUpdate(dt){
@@ -4748,7 +5497,7 @@ function ctrlName(k){ return touchUI ? {cast: '날리기', lay: '실', mode: '�
 let hintFocus = null, hintMoveFocus = false;
 const obj = (k, a, b) => { hintFocus = k; return josa(ctrlName(k), a || '을', b || '를'); };
 function overWater(x){ const w = stageInfo.water; return !!w && x > w[0] && x < w[1]; }
-function layCrossesDrip(){ if (!sp.lay || !drips.length || DEAD[sp.lay.start]) return false; const s = spinneret(); return crossesDrip([[X[sp.lay.start], Y[sp.lay.start]], s]); }
+function layCrossesDrip(){ if (!sp.lay || (!drips.length && !stageInfo.dry) || DEAD[sp.lay.start]) return false; const s = spinneret(); return crossesDrip([[X[sp.lay.start], Y[sp.lay.start]], s]); }
 function hintText(){
   hintFocus = null; hintMoveFocus = false;
   if (phase !== 'build' || sp.state === 'fall') return '';
@@ -4759,7 +5508,7 @@ function hintText(){
   }
   if (sp.state === 'spiral') return `한 바퀴 감는 중이에요. ${obj('lay')} 다시 누르면 멈춰요.`;
   if (laneHot.some(Boolean)) return `끈끈이가 말벌 길(빨간 점선)에 걸쳐 있어요. 말벌이 거기 걸리면 거미줄을 찢어요. ${obj('undo', '으로', '로')} 빼세요.`;
-  if (layCrossesDrip()) return '이 줄은 물방울이 떨어지는 데를 지나가요. 치면 바로 끊겨요.';
+  if (layCrossesDrip()) return stageInfo.dry ? '이 줄은 진눈깨비가 들이치는 데를 지나가요. 치면 바로 끊겨요.' : '이 줄은 물방울이 떨어지는 데를 지나가요. 치면 바로 끊겨요.';
   if (stage.id === 'tut-sticky' && mode !== 'sticky' && stats.sticky === 0) return `노란 점이 거미줄의 '가운데'예요. 뼈대실은 길이 되고, 끈끈이실에는 벌레가 붙어요. ${obj('mode')} 눌러 끈끈이실로 바꿔 보세요.`;
   if (mode === 'sticky' && sp.state === 'walk' && preview){
     if (preview.fail === 'close') return '가운데에 너무 가까워요. 살을 타고 바깥으로 조금 나가세요. 노란 점에서 멀어질수록 감길 바퀴도 커져요.';
@@ -4768,7 +5517,7 @@ function hintText(){
     if (preview.fail === 'nohub') return "아직 '가운데'가 없어요. 뼈대실 세 갈래 이상이 한곳에 모이면 그곳이 가운데가 돼요.";
     if (preview.fail) return '세로줄이 더 있어야 끈끈이를 감을 수 있어요.';
     if (preview.lane) return '이 바퀴는 말벌 길을 지나가요. 말벌 길 쪽으로 살이 없어야 바퀴가 그 앞에서 끊겨요.';
-    if (preview.drip) return '이 바퀴는 물방울이 떨어지는 데를 지나가요. 감으면 거기서 끊겨요.';
+    if (preview.drip) return stageInfo.dry ? '이 바퀴는 진눈깨비가 들이치는 데를 지나가요. 감으면 거기서 끊겨요.' : '이 바퀴는 물방울이 떨어지는 데를 지나가요. 감으면 거기서 끊겨요.';
     const clue = stage.clue ? stage.clue() : '';
     if (clue) return clue;
     const tail = preview.closed ? '' : ' 빨간 ×는 바퀴가 끊기는 곳이에요.';
@@ -4931,7 +5680,7 @@ function pickStage(k){
 }
 function setPicker(open){
   pickOpen = !!open;
-  if (pickOpen) pickSel = stageIdx;
+  if (pickOpen){ pickSel = stageIdx; pickCenter(); }
   dropAllInput();
 }
 /* touch: every finger is tracked, and the list the browser reports on each touch event is the truth.
@@ -4949,6 +5698,7 @@ function moveStick(x, y){
 function releaseTouch(id, cancel){
   const T = touches.get(id); if (!T) return;
   touches.delete(id);
+  if (T.role === 'list'){ listUp(T, cancel); return; }
   if (T.role === 'btn'){ let other = false; for (const U of touches.values()) if (U.role === 'btn' && U.btn === T.btn) other = true; if (!other) onButtonUp(T.btn, T.inside && !cancel); }
   else if (T.role === 'stick' && stick.id === 't' + id){
     stick.id = null;
@@ -4972,7 +5722,8 @@ cv.addEventListener('touchstart', e => {
   syncTouches(e.touches, true);
   for (const t of e.changedTouches){
     const [x, y] = touchXY(t), b = hitButton(x, y);
-    if (b){ touches.set(t.identifier, {role: 'btn', btn: b.id, x, y, inside: true}); onButtonDown(b.id); }
+    if (pickOpen && inPickList(x, y)){ touches.set(t.identifier, listGrab(b, x, y)); }
+    else if (b){ touches.set(t.identifier, {role: 'btn', btn: b.id, x, y, inside: true}); onButtonDown(b.id); }
     else if (canStick(y) && stick.id === null){ touches.set(t.identifier, {role: 'stick', x, y}); grabStick('t' + t.identifier, x, y); }
     else touches.set(t.identifier, {role: 'spare', x, y});
   }
@@ -4984,6 +5735,7 @@ cv.addEventListener('touchmove', e => {
     const [x, y] = touchXY(t); T.x = x; T.y = y;
     if (T.role === 'stick' && stick.id === 't' + t.identifier) moveStick(x, y);
     else if (T.role === 'btn') T.inside = onButton(x, y, T.btn);
+    else if (T.role === 'list') listMove(T, x, y);
   }
 }, {passive: false});
 function touchEnd(e){
@@ -5002,7 +5754,8 @@ cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen' && !touchUI){ touchUI = true; measure(); render(); }
   if (mobileLandscape()){ dropAllInput(); e.preventDefault(); return; }
   const b = hitButton(x, y);
-  if (b){ ptrs.set(e.pointerId, {role: 'btn', id: b.id, inside: true}); onButtonDown(b.id); }
+  if (pickOpen && inPickList(x, y)) ptrs.set(e.pointerId, listGrab(b, x, y));
+  else if (b){ ptrs.set(e.pointerId, {role: 'btn', id: b.id, inside: true}); onButtonDown(b.id); }
   else if (touchUI && canStick(y) && stick.id === null){ ptrs.set(e.pointerId, {role: 'stick'}); grabStick('p' + e.pointerId, x, y); }
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   e.preventDefault();
@@ -5012,6 +5765,7 @@ cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return;
   if (p.role === 'stick' && stick.id === 'p' + e.pointerId){ const [x, y] = localXY(e); moveStick(x, y); }
   else if (p.role === 'btn'){ const [x, y] = localXY(e); p.inside = onButton(x, y, p.id); }
+  else if (p.role === 'list'){ const [x, y] = localXY(e); listMove(p, x, y); }
   e.preventDefault();
 }, {passive: false});
 function endPtr(e){
@@ -5019,6 +5773,7 @@ function endPtr(e){
   if (e.type === 'pointerup') auInit();
   const p = ptrs.get(e.pointerId); if (!p) return;
   ptrs.delete(e.pointerId);
+  if (p.role === 'list'){ if (e.type === 'pointerup'){ const [x, y] = localXY(e); p.x = x; p.y = y; } listUp(p, e.type !== 'pointerup'); return; }
   if (p.role === 'stick'){ if (stick.id === 'p' + e.pointerId) stick.id = null; }
   else { const up = e.type === 'pointerup'; if (up){ const [x, y] = localXY(e); p.inside = onButton(x, y, p.id); } onButtonUp(p.id, up && p.inside); }
 }
@@ -5047,8 +5802,7 @@ addEventListener('keydown', e => {
     // Enter takes the chosen one, a number picks one of the first nine stages, Esc closes the list
     const M = STAGES.length + 1 + (canAgain() ? 1 : 0);
     if (/^[1-9]$/.test(k) && +k <= STAGES.length) pickStage(+k - 1);
-    else if (k === 'arrowdown' || k === 's') pickSel = (pickSel + 1) % M;
-    else if (k === 'arrowup' || k === 'w') pickSel = (pickSel + M - 1) % M;
+    else if (['arrowdown', 's', 'arrowup', 'w', 'arrowleft', 'a', 'arrowright', 'd'].includes(k)) pickKey(k, M);
     else if (k === 'enter'){
       if (pickSel < STAGES.length) pickStage(pickSel);
       else if (pickSel === STAGES.length) tapButton('arcade');
@@ -5119,12 +5873,14 @@ function update(dt){
   spiderForces();
   if (phase === 'test' || phase === 'result' || phase === 'clear') bugsUpdate(dt);
   birdsUpdate(dt);
+  stageUpdate(dt);
   physics(dt);
   looseUpdate(dt);
   if (objSway.length) peelUpdate();
   dripsUpdate(dt);
   sp.vx = (sp.x - sp.ox) / dt; sp.vy = (sp.y - sp.oy) / dt;
   legsUpdate(dt);
+  if (sp.cam > 0) camLegs();
   motesUpdate(dt);
   flowUpdate();
   quakeUpdate(dt); strumUpdate(dt); glintsUpdate(dt); bitsUpdate(dt); ambUpdate(dt);
@@ -5152,20 +5908,20 @@ function project(){
 }
 function drawThreads(){
   const ph = boilPhase(), showStress = phase === 'build' || phase === 'test' || phase === 'result';
-  const G = {drag: {core: new Path2D(), hair: new Path2D()}, dragHot: {core: new Path2D(), hair: new Path2D()}, sticky: {core: new Path2D(), hair: new Path2D()}, stickyHot: {core: new Path2D(), hair: new Path2D()}};
-  const beads = new Path2D(), beadsHot = new Path2D();
+  const G = {drag: {core: new Path2D(), hair: new Path2D()}, dragHot: {core: new Path2D(), hair: new Path2D()}, sticky: {core: new Path2D(), hair: new Path2D()}, stickyHot: {core: new Path2D(), hair: new Path2D()}, fdrag: {core: new Path2D(), hair: new Path2D()}, fsticky: {core: new Path2D(), hair: new Path2D()}};
+  const beads = new Path2D(), beadsHot = new Path2D(), fbeads = new Path2D();
   for (const ch of CHAINS){
-    if (ch.dead) continue;
+    if (ch.dead || ch.hidden) continue;
     const rev = clamp((clock - ch.born) / 0.16, 0, 1);
     let hot = false;
     if (showStress && !ch.snapped){
       let tot = 0;
       for (const c of ch.cons){ const i = CI[c], j = CJ[c]; tot += Math.hypot(X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i]); }
-      hot = (tot / ch.restTotal - 1) / (ch.brk - 1) > 0.5;
+      hot = !ch.foreign && ((tot / ch.restTotal - 1) / (brkOf(ch) - 1) > 0.5 || !!ch.galeHot);
     }
     const sticky = ch.type === 'sticky';
     const o = sticky ? BR.spiral : (ch.how === 'cast' ? BR.frame : BR.radius);
-    const P = sticky ? (hot ? G.stickyHot : G.sticky) : (hot ? G.dragHot : G.drag);
+    const P = ch.foreign ? (sticky ? G.fsticky : G.fdrag) : sticky ? (hot ? G.stickyHot : G.sticky) : (hot ? G.dragHot : G.drag);
     const n = ch.nodes, last = n.length - 1, upto = rev * last, J = o.jit;
     let pen = false;
     for (let k = 1; k <= last; k++){
@@ -5192,7 +5948,7 @@ function drawThreads(){
         P.hair.moveTo(cx - hx * hl, cy - hy * hl); P.hair.lineTo(cx + hx * hl, cy + hy * hl);
       }
       if (sticky){
-        const B = hot ? beadsHot : beads, nb = Math.max(1, Math.round(L / 3.4));
+        const B = ch.foreign ? fbeads : hot ? beadsHot : beads, nb = Math.max(1, Math.round(L / 3.4));
         for (let j = 0; j < nb; j++){
           const tt = (j + 0.5) / nb; if (tt > frac) break;
           const r = 0.62 + hsh(c * 7 + j, 3) * 0.45;
@@ -5202,6 +5958,9 @@ function drawThreads(){
       }
     }
   }
+  strokeArt(G.fdrag.core, G.fdrag.hair, BR.radius, 0.62);
+  strokeArt(G.fsticky.core, G.fsticky.hair, BR.spiral, 0.62);
+  ctx.fillStyle = rgbaOf(COL.graphite, 0.5); ctx.fill(fbeads);
   strokeArt(G.drag.core, G.drag.hair, BR.radius);
   strokeArt(G.sticky.core, G.sticky.hair, BR.spiral);
   ctx.fillStyle = rgbaOf(COL.graphite, 0.82); ctx.fill(beads);
@@ -5507,13 +6266,14 @@ function drawBug(b, front){
   }
   const ang = b.state === 'stuck' ? -0.9 + Math.sin(clock * 3 + b.ang) * 0.2 : b.state === 'caught' ? b.ang + Math.sin(clock * 37) * 0.5 : b.ang;
   ctx.rotate(ang);
-  const flap = buzzing ? Math.abs(Math.sin(clock * (b.type === 'moth' ? 26 : 80) + b.ang)) : 0.15;
-  if (b.type === 'fly') drawFlyGlyph(flap);
-  else if (b.type === 'gnat') drawGnatGlyph(flap);
-  else if (b.type === 'wasp') drawWaspGlyph(flap);
-  else if (b.type === 'beetle') drawBeetleGlyph(flap, b.state === 'fly');
-  else if (b.type === 'hopper') drawHopperGlyph(flap, b.state === 'fly');
-  else if (b.type === 'moth') drawMothGlyph(flap);
+  const gl = b.T.glyph || b.type, flap = buzzing ? Math.abs(Math.sin(clock * (gl === 'moth' ? 26 : 80) + b.ang)) : 0.15;
+  if (gl === 'fly') drawFlyGlyph(flap);
+  else if (gl === 'gnat') drawGnatGlyph(flap);
+  else if (gl === 'wasp') drawWaspGlyph(flap);
+  else if (gl === 'beetle') drawBeetleGlyph(flap, b.state === 'fly');
+  else if (gl === 'hopper') drawHopperGlyph(flap, b.state === 'fly');
+  else if (gl === 'moth') drawMothGlyph(flap);
+  else if (gl === 'whitefly') drawWhiteflyGlyph(flap);
   else drawBeeGlyph(flap);
   ctx.restore();
 }
@@ -5663,18 +6423,18 @@ function drawSpider(){
   const ph = boilPhase();
   ctx.save();
   const core = new Path2D(), hair = new Path2D(), up = sp.cheer > 0.02, coreU = new Path2D(), hairU = new Path2D();
-  sp.legs.forEach((lg, i) => { const raised = up && lg.k === 0; brushInto(raised ? coreU : core, raised ? hairU : hair, legPoints(lg), BR.leg, ph, 300 + i * 37, false); });
-  strokeArt(core, hair, BR.leg);
-  if (up) strokeArt(coreU, hairU, {...BR.leg, cw: BR.leg.cw + 0.55 * sp.cheer});   // raised off the web, a little nearer the eye
+  sp.legs.forEach((lg, i) => { if (sp.look && sp.look.miss === i) return; const raised = (up || sp.cam > 0) && lg.k === 0; brushInto(raised ? coreU : core, raised ? hairU : hair, legPoints(lg), BR.leg, ph, 300 + i * 37, false); });
+  strokeArt(core, hair, sp.look ? {...BR.leg, cw: BR.leg.cw * 1.12} : BR.leg, sp.look ? 0.85 : 1);
+  if (up || sp.cam > 0) strokeArt(coreU, hairU, {...BR.leg, cw: BR.leg.cw + 0.55 * Math.max(sp.cheer, sp.cam || 0)});   // raised off the web, a little nearer the eye
   const [px, py, s] = proj(sp.x, sp.y - sp.hop, sp.z);
-  ctx.translate(px, py); ctx.rotate(sp.h); ctx.scale(SPS * s, SPS * s);
+  ctx.translate(px, py); ctx.rotate(sp.h); ctx.scale(SPS * s * (sp.k || 1), SPS * s * (sp.k || 1));
   const palp = sp.cheer * Math.sin(boilT * 24) * 1.6;   // the little feelers by the mouth twitch when it is happy
   for (const sd of [1, -1]) brush([[10.4, sd * 2.4], [13.6, sd * (4.4 + palp * sd)], [15.6, sd * (3.6 + palp * sd)]], BR.fine, 900 + sd, false);
   const jo = (hsh(ph, 7) - 0.5) * 0.8;
   const ab = polyPath(ABDOMEN);
   ctx.save();
   if (sp.wag){ ctx.translate(-1, 0); ctx.rotate(sp.wag); ctx.translate(1, 0); }   // and the abdomen wags
-  ctx.save(); ctx.translate(0.5 + jo, -0.4); ctx.fillStyle = COL.yellow; ctx.fill(ab); ctx.restore();
+  ctx.save(); ctx.translate(0.5 + jo, -0.4); ctx.fillStyle = sp.look ? sp.look.body : COL.yellow; ctx.fill(ab); ctx.restore();
   ctx.save(); ctx.clip(ab);
   const band = (x0, x1, seed) => {
     const pts = [];
@@ -5682,15 +6442,16 @@ function drawSpider(){
     for (let yy = 12; yy >= -12; yy -= 3) pts.push([x1 + Math.sin(yy * 0.6 + seed + 1) * 0.7 + (hsh(seed * 10 + yy, ph + 5) - 0.5) * 0.6, yy]);
     ctx.fill(polyPath(pts));
   };
-  ctx.fillStyle = COL.stripe;
+  ctx.fillStyle = sp.look ? sp.look.stripe : COL.stripe;
   band(-11.2, -8.8, 1); band(-18, -15.2, 2); band(-24.6, -21.8, 3); band(-36, -29.6, 4);
-  ctx.fillStyle = rgbaOf(COL.yellowDeep, 0.55);
+  ctx.fillStyle = rgbaOf(sp.look ? sp.look.deep : COL.yellowDeep, 0.55);
   ctx.beginPath(); ctx.ellipse(-16, 6.5, 14, 4.2, 0.08, 0, TAU); ctx.fill();
   ctx.restore();
   brush(ABDOMEN, BR.body, 910, true);
   ctx.restore();
   ctx.fillStyle = COL.paper; ctx.fill(polyPath(CARAPACE));
   brush(CARAPACE, BR.body, 920, true);
+  if (sp.cam > 0) drawCamera(sp.cam);
   ctx.restore();
 }
 function drawMotes(){
@@ -5959,6 +6720,7 @@ function drawUI(){
     const left = STAGES.length - cleared.size;
     pill(left ? 'uncleared' : 'restart', left ? '못 깬 스테이지로' : '처음부터', SW / 2, SH - PM - 64 * UIS, 'center', true);
   }
+  drawPolaroid();
   if (pickOpen) drawStageList();
   else if (phase === 'build'){
     if (touchUI){
@@ -6099,23 +6861,980 @@ function arcadeFaceBtn(cx, cy, selected){
   uiButtons.push({id: 'arcade', circle: true, cx, cy, r: touchUI ? Math.max(22, 25 * UIS) : 25 * UIS, enabled: true});
 }
 
+/* ---------- frame ---------- */
+function render(){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = COL.paper; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.save();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.beginPath(); ctx.rect(PM, PM, PW, PH); ctx.clip();
+  ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * OX, DPR * OY);
+  project();
+  drawBusBack();
+  drawWorld();
+  drawSteam();
+  drawMotes();
+  drawShadow();
+  drawDripLines();
+  drawTargets();
+  for (const b of bugs) drawBug(b, false);
+  drawThreads();
+  drawSnowOnSilk();
+  drawBits();
+  drawDrops();
+  drawHubMark();
+  drawSpiralPreview();
+  drawLoose();
+  drawActionLines();
+  drawSenior();
+  drawSpider();
+  drawHubLit();
+  for (const b of bugs) drawBug(b, true);
+  drawGlints();
+  drawImpacts();
+  drawBirds();
+  drawIce();
+  drawSleet();
+  drawFlakes();
+  drawGale();
+  drawDestroyer();
+  drawSeniorBubble();
+  drawPhotoWorld();
+  ctx.restore();
+  photoCapture();
+  drawUI();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const pa = panelArt[boilPhase()];
+  strokeArt(pa.core, pa.hair, pa.o);
+}
+
+/* ---------- winter: what the weather of a place does to silk, warm air going up off a vent, a load that comes onto the web while it is tried,
+   things that are lifted away, and a neighbour ---------- */
+// the wind where a thing is: the breeze of the place, and over a vent the warm air going straight up
+function updraftK(x, y){
+  const U = stageInfo && stageInfo.updraft; if (!U) return 0;
+  if (y > U.y1 + 6 || y < U.y0 - 70) return 0;
+  const cx = (U.x0 + U.x1) / 2, hw = (U.x1 - U.x0) / 2, d = Math.abs(x - cx) / hw;
+  if (d >= 1.25) return 0;
+  return (d < 0.7 ? 1 : smooth((1.25 - d) / 0.55)) * smooth((y - (U.y0 - 70)) / 100);
+}
+function windAt(x, y){
+  const w = windVec(), k = updraftK(x, y);
+  if (k <= 0) return w;
+  const U = stageInfo.updraft, wob = Math.sin(clock * 1.9 + y * 0.021) * 14 + Math.sin(clock * 0.7 + y * 0.007) * 9;
+  return [w[0] * (1 - 0.85 * k) + wob * k, w[1] * (1 - k) - U.v * k * (0.88 + 0.12 * Math.sin(clock * 1.3 + x * 0.01))];
+}
+
+/* sleet: it slants in under an awning, and a thread out in it is soaked through and parts in a moment. the dry place is a polygon */
+let wetT = new Map(), wetToast = false, sleets = [], sleetT = 0, sleetSpawn = 0;
+function isWet(x, y){
+  const D = stageInfo && stageInfo.dry; if (!D) return false;
+  if (y > GROUND - 1.5) return false;
+  return !pointInPoly(x, y, D);
+}
+function segWet(ax, ay, bx, by){
+  const L = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.ceil(L / 5));
+  for (let k = 0; k <= n; k++){ const t = k / n; if (isWet(lerp(ax, bx, t), lerp(ay, by, t))) return true; }
+  return false;
+}
+function crossesWet(pts){
+  if (!stageInfo.dry) return false;
+  for (let k = 1; k < pts.length; k++) if (segWet(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1])) return true;
+  return false;
+}
+function sleetUpdate(dt){
+  const Q = stageInfo.sleet; if (!Q) return;
+  // the streaks: they come in from above and the side along the wind, and stop where they meet the awning or the ground
+  sleetSpawn += dt * Q.rate * (phase === 'swipe' || phase === 'after' ? 0.8 : 1);
+  while (sleetSpawn >= 1){
+    sleetSpawn -= 1;
+    const u = Math.random(), top = Math.min(-40, -OY / S - 30), x0 = lerp(-600, VW + 900, u), y0 = top - Math.random() * 60;
+    sleets.push({x: x0, y: y0, v: Q.v * rnd(0.85, 1.15), len: rnd(16, 30), big: Math.random() < 0.3});
+  }
+  const dx = Q.dir[0], dy = Q.dir[1];
+  for (const q of sleets){
+    q.x += dx * q.v * dt; q.y += dy * q.v * dt;
+    if (q.y >= GROUND - 2){ q.dead = true; if (Math.random() < 0.25) splashes.push({x: q.x, y: GROUND - 2, t0: clock, ice: true}); continue; }
+    if (Q.roof && pointInPoly(q.x, q.y, Q.roof)) q.dead = true;
+    else if (!isWet(q.x, q.y) && q.y > 40) q.dead = true;
+  }
+  if (sleets.some(q => q.dead)) sleets = sleets.filter(q => !q.dead && q.x > -200 && q.x < VW + 500);
+  sleetT -= dt; if (sleetT > 0) return; sleetT = 0.08;
+  if (!(phase === 'build' || phase === 'test' || phase === 'result' || phase === 'clear' || phase === 'swipe')) return;
+  for (const ch of CHAINS){
+    if (ch.dead) continue;
+    for (const c of ch.cons){
+      if (CB[c]) continue;
+      const i = CI[c], j = CJ[c], mx = (X[i] + X[j]) / 2, my = (Y[i] + Y[j]) / 2;
+      if (!isWet(mx, my)){ if (wetT.size && wetT.has(c)) wetT.delete(c); continue; }
+      const t = (wetT.get(c) || 0) + 0.08;
+      if (t < 0.34){ wetT.set(c, t); continue; }
+      wetT.delete(c); breakC(c);
+      splashes.push({x: mx, y: my, t0: clock, ice: true});
+      if (phase === 'build' && !wetToast){ wetToast = true; toast('진눈깨비를 맞은 줄이 끊어졌어요. 차양 밑 마른 데에만 칠 수 있어요.', 4.5); }
+    }
+  }
+}
+function sleetCastSnap(){
+  // a line cast out into the sleet is beaten down and parts in the air
+  const C = sp.cast, P = C.pts, n = P.length;
+  let k = 3; while (k < n - 1 && !isWet(P[k].x, P[k].y)) k++;
+  k = clamp(k, 2, n - 2);
+  addLoose(P.slice(k), -1);
+  sp.reel = {pts: P.slice(0, k + 1).map(p => [p.x, p.y]), t: 0};
+  sp.cast = null; sp.state = 'walk';
+  snapSound(C.len, P[k].x);
+  toast('날리던 실이 진눈깨비에 맞아 끊어졌어요.', 2.4);
+}
+function drawSleet(){
+  const Q = stageInfo.sleet; if (!Q) return;
+  const core = new Path2D(), hair = new Path2D(), ph = boilPhase(), dx = Q.dir[0], dy = Q.dir[1];
+  let k = 0;
+  for (const q of sleets){ brushInto(core, hair, [[q.x, q.y], [q.x - dx * q.len, q.y - dy * q.len]], BR.grain, ph, 8100 + (k++ % 400), false); }
+  strokeArt(core, hair, {...BR.fine, cw: 0.85}, 0.95, rgbaOf(COL.sleet, 0.9), rgbaOf(COL.sleet, 0.55));
+  // the wet bits that are half snow: round blobs at the heads of some streaks
+  const B = new Path2D();
+  for (const q of sleets) if (q.big){ B.moveTo(q.x + 2.3, q.y); B.arc(q.x, q.y, 2.3, 0, TAU); }
+  ctx.fillStyle = rgbaOf(COL.paper, 0.95); ctx.fill(B);
+  ctx.lineWidth = 0.6; ctx.strokeStyle = rgbaOf(COL.sleet, 0.9); ctx.stroke(B);
+  // where the dry place ends: a row of pale dots along the edge of the sleet
+  if (Q.edge && (phase === 'build' || phase === 'test' || phase === 'result')){
+    const E = new Path2D(), [a, b] = Q.edge, L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 10);
+    for (let j = 1; j < n; j++){ const t = j / n, x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t); E.moveTo(x + 1.4, y); E.arc(x, y, 1.4, 0, TAU); }
+    ctx.fillStyle = rgbaOf(COL.water, 0.55); ctx.fill(E);
+  }
+}
+
+/* steam off a vent: soft puffs going up in the warm air, so you can see where it goes */
+let steam = [], steamT = 0;
+function steamUpdate(dt){
+  const U = stageInfo.updraft; if (!U) return;
+  steamT -= dt;
+  if (steamT <= 0){ steamT = rnd(0.07, 0.13); steam.push({x: rnd(U.x0 + 8, U.x1 - 8), y: U.y1 - rnd(4, 16), r: rnd(5, 9), t0: clock, life: rnd(2.4, 3.6), ph: Math.random() * TAU}); }
+  for (const p of steam){
+    const w = windAt(p.x, p.y);
+    p.x += (w[0] * 0.8 + Math.sin(clock * 1.6 + p.ph) * 6) * dt; p.y += (w[1] * 0.75 - 8) * dt; p.r += dt * 9;
+  }
+  steam = steam.filter(p => clock - p.t0 < p.life && p.y > -80);
+}
+function drawSteam(){
+  if (!steam.length) return;
+  for (const p of steam){
+    const a = (clock - p.t0) / p.life, al = Math.sin(Math.PI * clamp(a, 0, 1)) * 0.75;
+    if (al < 0.02) continue;
+    ctx.fillStyle = rgbaOf(COL.steam, 0.13 * al); ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
+    // a pencil curl along the top of each puff
+    const s = Math.round(p.ph * 100);
+    brush([[p.x - p.r * 0.9, p.y + p.r * 0.1], [p.x - p.r * 0.5, p.y - p.r * 0.75], [p.x + p.r * 0.2, p.y - p.r * 0.95], [p.x + p.r * 0.8, p.y - p.r * 0.45]], BR.fine, 8600 + s, false, al, rgbaOf(COL.steam, 0.95), rgbaOf(COL.steam, 0.6));
+  }
+}
+
+/* snow: flakes coming down; on the last day they settle on the sticky silk while the web is tried, and weigh it down */
+let flakes = [], snowLoad = 0, snowBrk = 1;
+function flakesInit(n){
+  const r = mulberry32(911 + stageIdx); flakes = [];
+  for (let k = 0; k < n; k++) flakes.push({x: r() * (VW + 200) - 100, y: r() * 900 - 60, r: 1.4 + r() * 1.5, ph: r() * TAU, v: 34 + r() * 26});
+}
+function flakesUpdate(dt){
+  if (!flakes.length) return;
+  const w = windVec(), heavy = stage.snow && phase === 'test' ? 1.5 : 1;
+  for (const f of flakes){
+    f.y += f.v * heavy * dt; f.x += (w[0] * 0.35 + Math.sin(clock * 1.1 + f.ph) * 9) * dt;
+    if (f.y > GROUND + 4){ f.y = -20 - Math.random() * 60; f.x = Math.random() * (VW + 200) - 100; }
+    if (f.x > VW + 120) f.x -= VW + 240; if (f.x < -120) f.x += VW + 240;
+  }
+}
+function drawFlakes(){
+  if (!flakes.length) return;
+  const B = new Path2D();
+  for (const f of flakes){ B.moveTo(f.x + f.r, f.y); B.arc(f.x, f.y, f.r, 0, TAU); }
+  ctx.fillStyle = COL.paper; ctx.fill(B);
+  ctx.lineWidth = 0.65; ctx.strokeStyle = rgbaOf(COL.snowEdge, 0.95); ctx.stroke(B);
+}
+function snowSettle(dt){
+  // the weight of what has settled on every bit of sticky silk while the web is tried. a long stretch of ring between two spokes far apart
+  // sags under it and in a while parts; short stretches between close spokes hold
+  const N = stage.snow; snowBrk = 1; if (!N) return;
+  if (phase === 'build'){ if (snowLoad > 0){ snowLoad = 0; for (const ch of CHAINS){ ch.snowF = 0; ch.galeHot = false; } } return; }
+  if (phase === 'test') snowLoad = smooth(testT / N.rise);
+  if (snowLoad <= 0 || phase !== 'test') return;
+  const f = N.f * snowLoad;
+  for (const ch of CHAINS){
+    if (ch.dead || ch.type !== 'sticky' || ch.foreign) continue;
+    const n = ch.nodes, L = ch.cost;
+    for (let k = 1; k < n.length - 1; k++){ const i = n[k]; if (!DEAD[i] && !PIN[i]) FY[i] += f * (L > N.span ? 1 + (L - N.span) / N.span : 1); }
+    if (ch.snapped || L <= N.span) continue;
+    ch.galeHot = snowLoad > 0.35;
+    ch.snowF = (ch.snowF || 0) + dt * snowLoad * (L / N.span - 1) * N.rate;
+    if (ch.snowF >= 1) breakC(ch.cons[Math.floor(ch.cons.length / 2)]);
+  }
+}function drawSnowOnSilk(){
+  if (snowLoad <= 0.02) return;
+  const B = new Path2D(), r0 = 0.6 + 1.7 * snowLoad;
+  for (const ch of CHAINS){
+    if (ch.dead || ch.type !== 'sticky' || ch.foreign) continue;
+    const n = ch.nodes;
+    for (let k = 1; k < n.length - 1; k += 1){
+      const i = n[k]; if (DEAD[i]) continue;
+      const r = r0 * (0.7 + 0.6 * hsh(i, 3)); B.moveTo(SX[i] + r, SY[i] - r * 0.4); B.arc(SX[i], SY[i] - r * 0.4, r, 0, TAU);
+    }
+  }
+  ctx.fillStyle = COL.paper; ctx.fill(B);
+  ctx.lineWidth = 0.55; ctx.strokeStyle = rgbaOf(COL.snowEdge, 0.9); ctx.stroke(B);
+}
+
+/* a gale while the web is tried: the wind comes on hard for a few seconds before the bugs come. a long line that only one thing holds
+   bows out and gives way; lines held short from several sides hold */
+let windLoadK = 1, brkScale = 1, galeK = 0;
+function galeProfile(t, G){ return t < G.t0 ? 0 : t < G.t1 ? smooth((t - G.t0) / (G.t1 - G.t0)) : t < G.t2 ? 1 : t < G.t3 ? 1 - smooth((t - G.t2) / (G.t3 - G.t2)) : 0; }
+// a stretch of line with nothing fastened to it for more than this, out in the gale, bows and in a while parts
+const GALE_SPAN = 96;
+let galeSpans = [], galeScanT = 0;
+function galeScan(){
+  galeSpans = [];
+  for (const ch of CHAINS){
+    if (ch.dead || ch.snapped || ch.foreign || ch.hidden) continue;
+    const n = ch.nodes; let last = 0, acc = 0;
+    for (let k = 1; k < n.length; k++){
+      acc += Math.hypot(X[n[k]] - X[n[k - 1]], Y[n[k]] - Y[n[k - 1]]);
+      const i = n[k], sup = k === n.length - 1 || PIN[i] || KIND[i] !== K_THREAD || ADJ[i].length > 2;
+      if (sup){ if (acc > GALE_SPAN) galeSpans.push({ch, a: last, b: k, L: acc}); last = k; acc = 0; }
+    }
+  }
+}
+function galeUpdate(dt){
+  const G = stage.gale; windLoadK = 1; brkScale = 1;
+  if (!G) return;
+  if (phase === 'build'){ if (galeK > 0 || galeSpans.length){ galeSpans = []; for (const ch of CHAINS){ ch.galeF = 0; ch.galeHot = false; } } galeK = 0; return; }
+  const k = phase === 'test' ? galeProfile(testT, G) : 0;
+  if (k > 0 && galeK <= 0) galeSound(G.t3 - testT);
+  if (k > 0 || galeK > 0) stormK = 0.95 * k;
+  galeK = k;
+  windLoadK = 1 + G.k * k;
+  if (k <= 0) return;
+  if ((galeScanT -= dt) <= 0){ galeScanT = 0.1; galeScan(); }
+  const dir = Math.sign(stage.wind[0]) || -1;
+  for (const S2 of galeSpans){
+    const ch = S2.ch; if (ch.snapped || ch.dead) continue;
+    const over = (S2.L - GALE_SPAN) / GALE_SPAN, n = ch.nodes;
+    ch.galeF = (ch.galeF || 0) + dt * k * over * G.rate; ch.galeHot = true;
+    // the stretch bows out downwind, the longer the further
+    for (let j = S2.a + 1; j < S2.b && j < n.length; j++){ const sn = Math.sin(Math.PI * (j - S2.a) / (S2.b - S2.a)); FX[n[j]] += dir * G.bow * k * sn * (1 + over); FY[n[j]] -= 30 * k * sn; }
+    if (ch.galeF >= 1){ const c = ch.cons[Math.min(ch.cons.length - 1, Math.floor((S2.a + S2.b) / 2))]; if (c !== undefined) breakC(c); }
+  }
+}function drawGale(){
+  if (galeK < 0.05) return;
+  // the wind itself: long pencil strokes tearing across
+  const ph = boilPhase(), core = new Path2D(), hair = new Path2D(), dir = Math.sign(stage.wind[0]) || 1;
+  for (let k = 0; k < 26; k++){
+    const y = 120 + hsh(k, 61) * 660, sp2 = 900 + hsh(k, 62) * 700, x = ((clock * sp2 + hsh(k, 63) * 2000) % (VW + 600)) - 300, len = 70 + hsh(k, 64) * 160;
+    const x0 = dir > 0 ? x : VW - x;
+    brushInto(core, hair, [[x0, y], [x0 - dir * len, y + (hsh(k, 65) - 0.5) * 8]], BR.fine, ph, 8800 + k, false);
+  }
+  strokeArt(core, hair, BR.fine, 0.55 * galeK);
+}
+
+/* things lifted away by whoever passes: a whole object (and everything fastened to it) moves with them */
+let objLift = [];
+
+/* a neighbour's web, built long ago: drawn and blown about like any web, but not ours. we can't walk on it or fasten to it */
+function makeForeignChain(ia, ib, type, restScale){
+  // CW 2: in the lists of what meets at each point (so it can be cut), but nothing walks on it
+  const ch = makeChain(ia, ib, type, restScale || 0.985, 'foreign');
+  ch.pre = true; ch.foreign = true; ch.born = -9;
+  for (const c of ch.cons) CW[c] = 2;
+  return ch;
+}
+// how far a line may stretch before it parts: less in a gale while the web is tried, and less for sticky silk under snow
+function brkOf(ch){
+  if (ch.foreign) return ch.brk;
+  return 1 + (ch.brk - 1) * (ch.type === 'drag' ? brkScale : snowBrk);
+}
+
+/* falling ice: a broken icicle drops, and cuts through whatever silk is under it on its way down */
+let ice = [];
+function iceUpdate(dt){
+  if (!ice.length) return;
+  for (const q of ice){
+    const ya = q.y; q.vy = Math.min(q.vy + 1300 * dt, 1100); q.y += q.vy * dt; q.x += q.vx * dt; q.rot += q.spin * dt;
+    cutUnder(q.x, ya - q.len * 0.5, q.y + q.len * 0.5);
+    if (q.y + q.len * 0.5 >= GROUND - 1 && !q.landed){ q.landed = true; q.tl = clock; iceSmash(q.x); }
+  }
+  ice = ice.filter(q => !q.landed || clock - q.tl < 0.5);
+}
+function drawIce(){
+  for (const q of ice){
+    if (q.landed){
+      // shards skittering off where it hit
+      const a = clamp((clock - q.tl) / 0.5, 0, 1);
+      for (let k = 0; k < 6; k++){ const an = -Math.PI + 0.3 + k * 0.5, r = 6 + a * (16 + k * 3); brush([[q.x + Math.cos(an) * r, GROUND - 3 + Math.sin(an) * r * 0.4], [q.x + Math.cos(an) * (r + 5), GROUND - 3 + Math.sin(an) * (r + 5) * 0.4]], BR.fine, 8900 + k, false, 1 - a, rgbaOf(COL.iceDeep, 0.95), rgbaOf(COL.iceDeep, 0.6)); }
+      continue;
+    }
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot);
+    const pts = [[-q.w, -q.len / 2], [q.w, -q.len / 2], [q.w * 0.4, q.len * 0.2], [0, q.len / 2], [-q.w * 0.5, q.len * 0.15]];
+    ctx.fillStyle = rgbaOf(COL.ice, 0.95); ctx.fill(polyPath(pts)); brush(pts, BR.fine, 8950 + Math.round(q.w * 10), true, 0.9, rgbaOf(COL.iceDeep, 0.95), rgbaOf(COL.iceDeep, 0.6));
+    ctx.restore();
+  }
+}
+
+/* the senior: an old spider in its own big web in the best spot. it says one word when we slip or miss, and nothing when we manage.
+   once, when we finally get it right, it says so; then whoever passes takes its web along with ours */
+let senior = null;
+function makeSpiderK(k){
+  const legs = [];
+  for (const side of [1, -1]) LEGDEF.forEach((d, j) => legs.push({
+    side, k: j, kp: [d.kp[0], d.kp[1] * side], hip: [d.hip[0] * SPS * k, d.hip[1] * side * SPS * k],
+    walk: [d.walk[0] * SPS * k, d.walk[1] * side * SPS * k], idle: [d.idle[0] * SPS * k, d.idle[1] * side * SPS * k], rest: [0, 0], len: d.len.map(v => v * SPS * k),
+    group: ((j % 2 === 0) === (side === 1)) ? 0 : 1, state: 'air', hold: null, to: null, t: 0, fx: 0, fy: 0, sx: 0, sy: 0, hx: 0, hy: 0, tx: 0, ty: 0
+  }));
+  return {state: 'walk', c: -1, t: 0, x: 0, y: 0, z: 0, h: Math.PI / 2, vx: 0, vy: 0, ox: 0, oy: 0, legs, moving: false, dropT: 0, reachCD: 0, idleT: 9,
+    lay: null, cast: null, hang: null, spi: null, reel: null, fall: null, go: null, pose: 1, lastMove: [0, 1], castFails: 0, cheer: 0, hop: 0, hopW: 1, wag: 0};
+}
+function withSp(s, fn){ const keep = sp; sp = s; try { fn(); } finally { sp = keep; } }
+function seniorInit(hub, look){
+  const s = makeSpiderK(look.sc);
+  s.look = look; s.k = look.sc; s.mode = 'web'; s.hub = hub; s.bub = null; s.pending = null; s.cool = 0; s.scolded = 0; s.praised = false;
+  s.x = X[hub]; s.y = Y[hub]; s.h = Math.PI / 2;
+  senior = s;
+  withSp(s, snapLegPose);
+}
+function seniorSay(text, dur, delay){
+  const s = senior; if (!s || s.mode === 'gone') return;
+  if (delay){ s.pending = {text, dur, t: delay}; return; }
+  s.bub = {text, t: 0, dur: dur || 2.2};
+  if (text === '폐급.'){ s.scolded++; s.cool = 7; if (auOK()) seniorPluck(false); }
+  else if (auOK()) seniorPluck(true);
+}
+function seniorScold(delay){
+  // one word, and not every time: a slip, a miss, or our first try before it has seen anything
+  const s = senior; if (!s || s.mode !== 'web' || s.praised || s.cool > 0 || (s.bub && s.bub.text === '폐급.')) return;
+  seniorSay('폐급.', 2.2, delay || 0.35);
+  s.cool = 7;
+}
+function seniorPraise(){
+  // the first time it says so; it waits until the dance has begun
+  const s = senior; if (!s || s.mode !== 'web') return;
+  s.praised = true; s.pending = null; s.bub = null;
+  seniorSay('잘했네.', 2.6, 0.9);
+}
+function seniorDetached(){
+  const h = senior.hub; if (DEAD[h]) return true;
+  for (const c of ADJ[h]) if (!CB[c]) return false;
+  return true;
+}
+function seniorUpdate(dt){
+  const s = senior; if (!s) return;
+  s.cool = Math.max(0, s.cool - dt);
+  if (s.pending && (s.pending.t -= dt) <= 0){ const p = s.pending; s.pending = null; seniorSay(p.text, p.dur); }
+  if (s.bub){ s.bub.t += dt; if (s.bub.t > s.bub.dur) s.bub = null; }
+  if (phase === 'build' && s.mode !== 'web') return;
+  if (s.mode === 'web'){
+    // the bag that comes tumbling through takes it along
+    if (dz && dz.on && dz.kind === 'bag' && clock - dz.t0 < 1.6){
+      const P = dzKind().pose(clock - dz.t0), d = Math.hypot(P.x - s.x, P.y - s.y);
+      if (d < 92 * P.sc){ s.mode = 'carried'; s.off = dzLocal(s.x, s.y, P); s.spin = 0; if (s.bub && s.bub.text !== '잘했네.') s.bub = null; return; }
+    }
+    if (seniorDetached()){ s.mode = 'flung'; s.vx = (windVec()[0]) * 1.2; s.vy = -40; s.spin = rnd(-3, 3); return; }
+    const h = s.hub;
+    s.x = X[h]; s.y = Y[h] + 4 * s.look.sc; s.z = Z[h]; s.h = Math.PI / 2 + Math.sin(clock * 0.7) * 0.04;
+    withSp(s, snapLegPose);
+    // its feet on its own threads: the legs bend with the web a little as it moves
+    return;
+  }
+  if (s.mode === 'carried'){
+    if (!dz || !dz.on || dz.kind !== 'bag'){ s.mode = 'gone'; return; }
+    const P = dzKind().pose(clock - dz.t0), w = dzWorld(s.off[0], s.off[1], P);
+    s.x = w[0]; s.y = w[1]; s.z = 0; s.h += dt * 2.2;
+    if (s.x > VW + 160 || s.x < -160 || s.y < -160) s.mode = 'gone';
+    seniorFlail();
+    return;
+  }
+  if (s.mode === 'flung'){
+    s.vy += 520 * dt; s.vx += (windVec()[0] * 2 - s.vx) * Math.min(1, dt * 1.2);
+    s.x += s.vx * dt; s.y += s.vy * dt; s.h += s.spin * dt;
+    if (s.y > GROUND + 60 || s.x > VW + 160 || s.x < -160) s.mode = 'gone';
+    seniorFlail();
+  }
+}
+function seniorFlail(){
+  const s = senior, c = Math.cos(s.h), sn = Math.sin(s.h);
+  for (const lg of s.legs){
+    lg.hx = s.x + c * lg.hip[0] - sn * lg.hip[1]; lg.hy = s.y + sn * lg.hip[0] + c * lg.hip[1];
+    const rx = lg.idle[0] * 0.55 + Math.sin(clock * 15 + lg.k * 1.7 + lg.side) * 6, ry = lg.idle[1] * (0.75 + 0.3 * Math.sin(clock * 12 + lg.k * 2.3));
+    lg.fx = s.x + c * rx - sn * ry; lg.fy = s.y + sn * rx + c * ry;
+  }
+}
+function drawSenior(){
+  const s = senior; if (!s || s.mode === 'gone') return;
+  withSp(s, drawSpider);
+}
+function drawSeniorBubble(){
+  const s = senior; if (!s || !s.bub || s.mode === 'gone') return;
+  const b = s.bub, a = clamp(b.t / 0.12, 0, 1) * clamp((b.dur - b.t) / 0.3, 0, 1); if (a <= 0) return;
+  const [px, py] = proj(s.x, s.y, s.z || 0), fs = 17 / S;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.font = `700 ${fs.toFixed(1)}px ${FONT}`;
+  const tw = ctx.measureText(b.text).width, padX = 13 / S, padY = 9 / S, w = tw + padX * 2, h = fs + padY * 2;
+  const side = s.look.say || -1, tipX = px + side * 14 / S, tipY = py - 24 * s.look.sc;
+  let bx = side < 0 ? tipX - w - 16 / S : tipX + 16 / S, by = tipY - 22 / S - h;
+  bx = clamp(bx, 6, VW - 6 - w); by = Math.max(-OY / S + 30 / S, by);
+  const pts = roundRectPts(bx, by, w, h, h / 2.2), tail = side < 0 ? [[bx + w - 22 / S, by + h - 1], [tipX, tipY], [bx + w - 9 / S, by + h - 2]] : [[bx + 9 / S, by + h - 2], [tipX, tipY], [bx + 22 / S, by + h - 1]];
+  ctx.fillStyle = COL.paper; ctx.fill(polyPath(pts)); ctx.fill(polyPath(tail));
+  brush(pts, {...BR.strap, cw: 1.6 / S, hw: 0.5 / S, len: 3 / S}, 8700, true);
+  brush([tail[0], tail[1], tail[2]], {...BR.strap, cw: 1.6 / S, hw: 0.5 / S, len: 3 / S}, 8701, false);
+  ctx.fillStyle = COL.paper; ctx.fillRect(Math.min(tail[0][0], tail[2][0]) + 1.5 / S, by + h - 4 / S, Math.abs(tail[2][0] - tail[0][0]) - 3 / S, 5 / S);
+  ctx.fillStyle = COL.graphite; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(b.text, bx + w / 2, by + h / 2 + 1 / S);
+  ctx.restore();
+}
+
+/* everything a place of its own does, each step and each frame */
+function stageUpdate(dt){
+  if (stageInfo.sleet) sleetUpdate(dt);
+  if (stageInfo.updraft) steamUpdate(dt);
+  if (flakes.length) flakesUpdate(dt);
+  if (ice.length) iceUpdate(dt);
+  galeUpdate(dt);
+  snowSettle(dt);
+  if (senior) seniorUpdate(dt);
+  if (stage.tick) stage.tick(dt);
+}
+function stageLoaded(){
+  if (stage.snowfall) flakesInit(stage.snowfall);
+}
+function stageReset(){
+  wetT = new Map(); wetToast = false; sleets = []; sleetT = 0; sleetSpawn = 0;
+  steam = []; steamT = 0; flakes = []; snowLoad = 0; windLoadK = 1; brkScale = 1; galeK = 0;
+  objLift = []; ice = []; senior = null; photo = null;
+}
+
+/* ---------- winter passers-by ---------- */
+// the shop owner, from the doorway, shoves the sagging awning up from under it with a broom handle to get the slush off, jabs twice, and pulls it back out sideways
+const SHOVE_HIT = [[-560, -8], [-20, -8], [4, -5], [6, 5], [-20, 8], [-560, 8]];
+const SHOVE_BASE = [26, 760], SHOVE_END = [250, 318];
+function shoveAng(){ return Math.atan2(SHOVE_END[1] - SHOVE_BASE[1], SHOVE_END[0] - SHOVE_BASE[0]); }
+function shovePose(t){
+  const a0 = shoveAng();
+  let L = lerp(-330, 0, smooth(t / 0.3)), rot = a0;
+  if (t > 0.3 && t < 0.86) L -= Math.abs(Math.sin((t - 0.3) / 0.56 * Math.PI * 2)) * 26;
+  if (t >= 0.86){ const u = smooth((t - 0.86) / 0.42); rot = a0 + u * 0.95; L = lerp(0, -170, u); }
+  return {x: SHOVE_END[0] + Math.cos(rot) * L, y: SHOVE_END[1] + Math.sin(rot) * L, rot, sc: 1};
+}
+function shoveLift(t){
+  // the awning goes up with each jab and drops back; the arm under it with it
+  let up = 0;
+  if (t > 0.22 && t < 0.86) up = Math.abs(Math.sin((t - 0.22) / 0.64 * Math.PI * 2)) * (1 - 0.3 * ((t - 0.22) / 0.64));
+  if (t >= 0.86) up = 0;
+  const th = -0.16 * up;
+  objLift[0] = {x: 0, y: -6 * up, a: th, px: SHOP.wall, py: SHOP.hy};
+  objLift[2] = {x: 0, y: 0, a: th * 0.92, px: SHOP.arm0[0], py: SHOP.arm0[1]};
+  // with each jab the slush slides off the front and lands in heaps
+  if (!dz.slush) dz.slush = [];
+  for (const k of [0, 1]){
+    const at = 0.36 + k * 0.32;
+    if (t >= at && !dz['sl' + k]){
+      dz['sl' + k] = true; slushSound(SHOP.tip[0]);
+      for (let j = 0; j < 5; j++) dz.slush.push({x: SHOP.tip[0] - 6 + j * 9 + rnd(-4, 4), y: SHOP.tip[1] - 6 - rnd(0, 10), vx: rnd(-20, 60), vy: rnd(10, 60), r: rnd(7, 13), t0: clock});
+    }
+  }
+}
+function drawShove(P, t){
+  if (t < 1.4) speedLines(P, shovePose(Math.max(0, t - 0.05)), [[-40, 0], [-160, 0], [-300, 0]], 2610);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  const h = rectPts(-560, -4.5, 0, 4.5);
+  ctx.fillStyle = COL.wood; ctx.fill(polyPath(h)); brush(h, BR.sign, 2615, true);
+  brush([[-540, -1], [-10, -1.5]], BR.grain, 2616, false, 0.6);
+  // the plastic cap on the end of the handle
+  const cap = rectPts(-14, -5.5, 3, 5.5); ctx.fillStyle = '#3c7fc0'; ctx.fill(polyPath(cap)); brush(cap, BR.fine, 2617, true);
+  ctx.restore();
+}
+function drawSlush(){
+  if (!dz || !dz.slush) return;
+  for (const q of dz.slush){
+    const t = clock - q.t0, x = q.x + q.vx * t, y = Math.min(GROUND - q.r * 0.4, q.y + q.vy * t + 520 * t * t), land = y >= GROUND - q.r * 0.4 - 0.1;
+    const pts = ellipsePts(x, y, q.r * (land ? 1.5 : 1), q.r * (land ? 0.55 : 0.85), 10);
+    ctx.fillStyle = COL.slush; ctx.fill(polyPath(pts)); brush(pts, BR.fine, 2620 + Math.round(q.r * 10), true, 0.9);
+  }
+}
+Object.assign(DZK, {
+  shove: {pose: shovePose, hit: SHOVE_HIT, reach: 580, cut: 1.25, carry: 1.3, end: 1.4, kick: 1, grab: 0.1, sub: 3, step: t => shoveLift(t), onStrike: () => stickWhoosh(),
+    draw: (P, t) => { drawSlush(); drawShove(P, t); }}
+});
+// a street cleaner's long litter tongs come down from above, close on the umbrella's shaft, and lift the whole thing away
+const TONGS_L = 820, TONGS_HIT = [[-16, -13], [TONGS_L, -12], [TONGS_L, 12], [-16, 13]], TONGS_G = [292, 594];
+function tongsPose(t){
+  const rot0 = -0.98, dx = Math.cos(rot0), dy = Math.sin(rot0);
+  if (t < 0.36){ const k = 1 - smooth(t / 0.36); return {x: TONGS_G[0] + dx * 640 * k, y: TONGS_G[1] + dy * 640 * k, rot: rot0, sc: 1, jaw: 1}; }
+  if (t < 0.52) return {x: TONGS_G[0], y: TONGS_G[1], rot: rot0, sc: 1, jaw: 1 - smooth((t - 0.36) / 0.12)};
+  const u = easeIn(clamp((t - 0.52) / 1.1, 0, 1));
+  return {x: TONGS_G[0] + 260 * u, y: TONGS_G[1] - 760 * u, rot: rot0 - 0.18 * u, sc: 1, jaw: 0};
+}
+function tongsLift(t){
+  if (t >= 0.42 && !dz.clacked){ dz.clacked = true; tongsClack(TONGS_G[0]); }
+  if (t < 0.52) return;
+  const P = tongsPose(t);
+  objLift[0] = {x: P.x - TONGS_G[0], y: P.y - TONGS_G[1], a: -0.35 * smooth((t - 0.52) / 0.9), px: TONGS_G[0], py: TONGS_G[1]};
+}
+function drawTongs(P, t){
+  if (t < 0.4) speedLines(P, tongsPose(Math.max(0, t - 0.05)), [[60, 0], [200, 0], [360, 0]], 2810);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  for (const s of [-1, 1]){
+    const rod = [[2, s * 2.5], [TONGS_L, s * 6], [TONGS_L, s * 9.5], [2, s * 5.5]];
+    ctx.fillStyle = COL.tongs; ctx.fill(polyPath(rod)); brush(rod, BR.sign, 2815 + s, true);
+    // the jaw: a short claw bent in at the end, open until it closes on the shaft
+    const o = P.jaw * 7, claw = [[4, s * 4], [-10, s * (6 + o)], [-18, s * (3 + o)], [-16, s * (1 + o * 0.6)], [-6, s * (2.4 + o * 0.5)]];
+    ctx.fillStyle = '#5d636a'; ctx.fill(polyPath(claw)); brush(claw, BR.fine, 2820 + s, true);
+  }
+  const grip = rectPts(TONGS_L - 120, -12, TONGS_L, 12); ctx.fillStyle = COL.vest; ctx.fill(polyPath(grip)); brush(grip, BR.sign, 2825, true);
+  ctx.restore();
+}
+Object.assign(DZK, {
+  tongs: {pose: tongsPose, hit: TONGS_HIT, reach: 840, cut: 1.7, carry: 1.8, end: 1.9, kick: 1, grab: 0.06, sub: 3, step: t => tongsLift(t), draw: (P, t) => drawTongs(P, t)}
+});
+// a child swings a stick along the eaves to knock the icicles down: they break off and fall, cutting through whatever is under them
+const STICK_L = 620, STICK_P = [-150, 700], STICK_HIT = [[0, -9], [STICK_L, -6], [STICK_L + 10, 0], [STICK_L, 6], [0, 9]];
+function stickPose(t){
+  const u = clamp(t / 0.62, 0, 1), rot = lerp(-1.32, -0.42, easeOut(u)) + (t > 0.62 ? (t - 0.62) * 0.9 : 0);
+  return {x: STICK_P[0], y: STICK_P[1], rot, sc: 1};
+}
+function knockIcicle(I){
+  // the icicle breaks off: it is gone from the eaves, what was fastened to it comes away, and it falls
+  I.broken = true; hiddenObj[I.o] = true;
+  for (const n of I.nodes) for (const c of ADJ[n]) if (CCH[c] >= 0 && !CB[c]) breakC(c);
+  for (const n of I.nodes) DEAD[n] = 1;
+  if (I.drip !== undefined && drips[I.drip]){ drips[I.drip].every = 1e9; drips[I.drip].next = 1e9; }
+  ice.push({x: I.x, y: I.top + I.len / 2, vx: rnd(10, 60), vy: -30, rot: 0, spin: rnd(-3, 3), len: I.len, w: I.w});
+  iceCrack(I.x);
+}
+function stickStep(t){
+  if (t > 1.2) return;
+  const P = stickPose(t), c = Math.cos(P.rot), s = Math.sin(P.rot), A = [P.x, P.y], Bp = [P.x + c * (STICK_L + 10), P.y + s * (STICK_L + 10)];
+  for (const I of stageInfo.icicles || []){
+    if (I.broken) continue;
+    const y = I.top + Math.min(I.len * 0.5, 40);
+    if (segDist(I.x, y, A[0], A[1], Bp[0], Bp[1]) < 12) knockIcicle(I);
+  }
+  // and the little ones along the eaves
+  if (!dz.small) dz.small = ICE.small.map(() => false);
+  ICE.small.forEach(([x, len, w], k) => {
+    if (dz.small[k]) return;
+    const y = eaveY(x) + 2 + len * 0.5;
+    if (segDist(x, y, A[0], A[1], Bp[0], Bp[1]) < 10){ dz.small[k] = true; ice.push({x, y, vx: rnd(20, 70), vy: -20, rot: 0, spin: rnd(-4, 4), len, w}); }
+  });
+}
+function drawStick(P, t){
+  if (t < 0.7) speedLines(P, stickPose(Math.max(0, t - 0.05)), [[STICK_L, 0], [STICK_L * 0.8, 0], [STICK_L * 0.6, 0]], 2910);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  const st = taperItem([[0, 0], [STICK_L * 0.5, -3], [STICK_L, 2]], 13, 6, 2915, BR.sign);
+  ctx.fillStyle = COL.twig; ctx.fill(polyPath(st.pts)); brush(st.pts, BR.sign, 2915, true);
+  for (const [a, l, s] of [[0.42, 40, -1], [0.7, 30, 1], [0.86, 22, -1]]) brush([[STICK_L * a, 0], [STICK_L * a + l * 0.8, s * l * 0.6]], BR.leaf, 2916 + Math.round(a * 10), false, 1, rgbaOf(COL.twig, 0.95), rgbaOf(COL.twig, 0.6));
+  // the end of it in a red mitten, down at the corner
+  const mit = ellipsePts(60, 0, 26, 19, 14); ctx.fillStyle = COL.dancheongRed; ctx.fill(polyPath(mit)); brush(mit, BR.sign, 2919, true);
+  ctx.restore();
+}
+Object.assign(DZK, {
+  stick: {pose: stickPose, hit: STICK_HIT, reach: 640, cut: 0.75, carry: 0.85, end: 1.25, kick: 1, grab: 0.12, sub: 3, step: t => stickStep(t), onStrike: () => stickWhoosh(), draw: (P, t) => drawStick(P, t)}
+});
+// someone in a long padded coat hurrying past over the vent: the coat sweeps through everything from the knee to the hip
+const COAT = [[-58, -350], [58, -350], [72, -230], [84, -60], [92, 0], [-92, 0], [-84, -60], [-72, -230]];
+const COAT_HIT = [[-70, -360], [70, -360], [100, 6], [-100, 6]];
+function coatPose(t){
+  const u = clamp(t / 0.95, 0, 1), x = lerp(-240, VW + 260, u), bob = Math.abs(Math.sin(u * Math.PI * 5)) * 6;
+  return {x, y: GROUND - 36 - bob, rot: 0.03 * Math.sin(u * Math.PI * 5), sc: 1.08};
+}
+function drawCoat(P, t){
+  speedLines(P, coatPose(Math.max(0, t - 0.05)), [[-92, 0], [-84, -120], [-72, -240], [-60, -340]], 3110);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.sc, P.sc);
+  // legs and shoes under the hem, mid-stride
+  const st = Math.sin(t * 34);
+  for (const s of [-1, 1]){
+    const lx = s * 22 + st * s * 14, leg = rectPts(lx - 11, -6, lx + 11, 30);
+    ctx.fillStyle = '#3a3f4a'; ctx.fill(polyPath(leg)); brush(leg, BR.fine, 3115 + s, true);
+    const shoe = [[lx - 14, 30], [lx + 22, 30], [lx + 24, 40], [lx - 14, 40]]; ctx.fillStyle = '#f1f1ee'; ctx.fill(polyPath(shoe)); brush(shoe, BR.fine, 3117 + s, true);
+  }
+  ctx.fillStyle = COL.coat; ctx.fill(polyPath(COAT)); brush(COAT, BR.sign, 3120, true);
+  // the quilted bands of the padding, and the zip
+  for (let y = -320, k = 0; y < -10; y += 42, k++){ const w = lerp(58, 90, (y + 350) / 350); brush([[-w + 4, y], [-w * 0.3, y + 5], [w * 0.3, y + 5], [w - 4, y]], BR.fine, 3121 + k, false, 0.9, rgbaOf(COL.coatSheen, 0.95), rgbaOf(COL.coatSheen, 0.6)); }
+  brush([[4, -350], [6, -4]], BR.fine, 3135, false, 0.9, rgbaOf('#9aa1a8', 0.95), rgbaOf('#9aa1a8', 0.6));
+  // an arm swinging at the side
+  const sw = Math.sin(t * 34 + 1.2) * 0.35, arm = [[-50, -330], [-26, -330], [-22 - sw * 80, -150], [-52 - sw * 80, -146]];
+  ctx.fillStyle = COL.coat; ctx.fill(polyPath(arm)); brush(arm, BR.sign, 3136, true);
+  ctx.restore();
+}
+Object.assign(DZK, {
+  coat: {pose: coatPose, hit: COAT_HIT, reach: 380, cut: 1.0, carry: 1.05, end: 1.1, kick: 1, grab: 0.16, sub: 3, onStrike: () => coatSwish(), draw: (P, t) => drawCoat(P, t)}
+});
+// the man putting up the lights pulls a string of them taut and drags it down across the tree: a cable studded with bulbs
+const CABLE_L = 1500, CABLE_HIT = [[-CABLE_L / 2, -11], [CABLE_L / 2, -11], [CABLE_L / 2, 11], [-CABLE_L / 2, 11]];
+function cablePose(t){
+  const bb = dz.bb, u = easeIn(clamp(t / 0.6, 0, 1));
+  return {x: bb.cx + 40, y: lerp(bb.y0 - 190, bb.y1 + 300, u), rot: 0.3 - 0.12 * u, sc: 1};
+}
+function drawCable(P, t){
+  if (t < 0.65) speedLines(P, cablePose(Math.max(0, t - 0.05)), [[-500, 0], [-250, 0], [0, 0], [250, 0], [500, 0]], 3310);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  const pts = []; for (let x = -CABLE_L / 2; x <= CABLE_L / 2; x += 30) pts.push([x, Math.sin(x * 0.02) * 3]);
+  brush(pts, {...BR.strap, cw: 2.2}, 3315, false);
+  const B = new Path2D();
+  for (let x = -CABLE_L / 2 + 15; x < CABLE_L / 2; x += 34){ const y = Math.sin(x * 0.02) * 3 + 6; B.moveTo(x + 4, y); B.arc(x, y, 4, 0, TAU); }
+  ctx.fillStyle = COL.led; ctx.fill(B); ctx.lineWidth = 0.8; ctx.strokeStyle = rgbaOf(COL.graphite, 0.8); ctx.stroke(B);
+  ctx.restore();
+}
+Object.assign(DZK, {
+  cable: {pose: cablePose, hit: CABLE_HIT, reach: 760, cut: 0.6, carry: 0.7, end: 0.75, kick: 1, grab: 0.14, sub: 3, onStrike: () => cableSound(), draw: (P, t) => drawCable(P, t)}
+});
+// a black plastic bag blown in over the hoarding, tumbling: through the old spider's web, which it carries off with the spider, and on through ours
+const BAG = closedCurve([[-30, -56], [-8, -50], [10, -58], [30, -52], [52, -26], [60, 8], [50, 38], [26, 58], [-6, 54], [-34, 60], [-56, 36], [-62, 0], [-50, -32]], 3);
+const BAG_HIT = [[-66, -66], [66, -66], [66, 64], [-66, 64]];
+const BAG_WAY = [[VW + 200, 610], [436, 664], [336, 572], [250, 488], [70, 372], [-240, 240]];
+function bagPose(t){
+  const P = BAG_WAY, n = P.length - 1, u = clamp(t / 1.4, 0, 1), s = u * n, i = Math.min(n - 1, Math.floor(s)), f = s - i;
+  const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n, i + 2)];
+  const cr = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (-a + 3 * b - 3 * c + d) * f * f * f);
+  return {x: cr(p0[0], p1[0], p2[0], p3[0]), y: cr(p0[1], p1[1], p2[1], p3[1]), rot: -t * 5.2, sc: 1.3, fx: 1 + 0.16 * Math.sin(t * 17), fy: 1 - 0.12 * Math.sin(t * 17)};
+}
+function drawBag(P, t){
+  speedLines(P, bagPose(Math.max(0, t - 0.06)), [[-60, 0], [0, 60], [60, 0], [0, -60]], 3510);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot); ctx.scale(P.sc * P.fx, P.sc * P.fy);
+  // the two handles, thin loops of plastic flapping out of the top
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const s2 of [-1, 1]){
+    const f = Math.sin(t * 23 + s2) * 9, h = catmull([[s2 * 8, -54], [s2 * 6, -78 - f], [s2 * 22, -92 - f], [s2 * 36, -80 - f * 0.6], [s2 * 30, -54]], 5);
+    ctx.beginPath(); h.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineWidth = 7; ctx.strokeStyle = COL.bagBlack; ctx.stroke();
+    brush(h, BR.fine, 3515 + s2, false, 0.9);
+  }
+  ctx.fillStyle = COL.bagBlack; ctx.fill(polyPath(BAG)); brush(BAG, BR.sign, 3520, true);
+  // creases, catching a little light, and the bunched neck under the handles
+  for (const [k, pts] of [[0, [[-38, -24], [-14, -6], [4, -30]]], [1, [[-34, 24], [-6, 10], [22, 34]]], [2, [[14, -44], [28, -12], [46, 2]]], [3, [[-50, -2], [-30, 6], [-22, 22]]], [4, [[-14, -52], [0, -46], [14, -52]]]])
+    brush(pts, BR.fine, 3521 + k, false, 0.95, 'rgba(165,170,178,0.95)', 'rgba(165,170,178,0.55)');
+  ctx.restore();
+}
+Object.assign(DZK, {
+  bag: {pose: bagPose, hit: BAG_HIT, reach: 120, cut: 1.25, carry: 1.3, end: 1.45, kick: -1, grab: 0.18, sub: 3, wind: true, onStrike: () => plasticRustle(1.2, 0.06, 0.4), draw: (P, t) => drawBag(P, t)}
+});
+// the farmer rolls the side of the greenhouse up to let the cold in: the big inner sheet tears loose and billows through, its rolled edge first
+const VINYL_HIT = [[-40, -560], [40, -560], [70, -300], [60, 0], [40, 300], [-30, 520], [600, 520], [600, -560]];
+function vinylPose(t){
+  const u = clamp(t / 0.55, 0, 1);
+  return {x: lerp(VW + 120, -720, Math.pow(u, 0.75)), y: 440 + Math.sin(t * 9) * 12, rot: -0.06 + Math.sin(t * 7) * 0.05, sc: 1};
+}
+function drawVinyl(P, t){
+  if (t > 0.9) return;
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  const edge = catmull([[-20, -600], [40, -300], [60, 0], [30, 300], [-20, 600]], 8);
+  const sheet = [...edge, [900, 600], [900, -600]];
+  ctx.fillStyle = 'rgba(206,230,226,0.86)'; ctx.fill(polyPath(sheet));
+  for (let k = 0; k < 7; k++){ const y = -480 + k * 150 + Math.sin(t * 13 + k) * 20; brush([[80, y], [300, y + 40 + Math.sin(k) * 30], [600, y + 10]], BR.fine, 3710 + k, false, 0.75, rgbaOf(COL.vinylDeep, 0.95), rgbaOf(COL.vinylDeep, 0.6)); }
+  // the rolled edge: a pipe with the plastic wound on it
+  const roll = taperItem(edge, 16, 16, 3720, BR.sign);
+  ctx.fillStyle = COL.vinylDeep; ctx.fill(polyPath(roll.pts)); brush(roll.pts, BR.sign, 3720, true);
+  ctx.restore();
+}
+const APPROACH_VINYL = [[0.0, () => crankSound()], [0.7, () => storm(0.35)], [1.25, () => storm(0.7)], [1.6, () => storm(0.95)]];
+Object.assign(DZK, {
+  vinyl: {pose: vinylPose, hit: VINYL_HIT, reach: 1100, cut: 0.6, carry: 0.7, end: 0.8, kick: -1, grab: 0.1, sub: 3, approach: APPROACH_VINYL, onStrike: () => plasticRustle(0.9, 0.07, 0.6), draw: (P, t) => drawVinyl(P, t)}
+});
+// someone clearing the playground pushes a wide snow pusher along the ground; it catches the swings and sends them flying up
+const PUSH_W = 120, PUSHER_HIT = [[-16, -PUSH_W], [26, -PUSH_W], [30, 0], [-16, 4]];
+function pusherPose(t){
+  const u = clamp(t / 1.0, 0, 1);
+  return {x: lerp(-180, VW + 220, u), y: GROUND - 2 + Math.sin(u * 40) * 1.5, rot: 0, sc: 1};
+}
+function swingKick(k, t, t0){
+  // a swing knocked from below swings right up and back, wildly at first
+  if (t < t0) return;
+  const s = t - t0, [x0, x1] = SWING.swings[k], amp = 1.15 * Math.exp(-s * 0.9);
+  objLift[2 + k] = {x: 0, y: 0, a: -amp * Math.sin(s * 5.2), px: (x0 + x1) / 2, py: SWING.bar};
+}
+function pusherStep(t){
+  if (!dz.hits) dz.hits = [-1, -1];
+  const P = pusherPose(t);
+  SWING.swings.forEach(([x0, x1], k) => { if (dz.hits[k] < 0 && P.x + 30 >= x0 - 10){ dz.hits[k] = t; thump(0.4); noiseHit(0.08, 1800, 900, 1.2, 0.12); } swingKick(k, t, dz.hits[k] < 0 ? 1e9 : dz.hits[k]); });
+}
+function drawPusher(P, t){
+  if (t < 1.05) speedLines(P, pusherPose(Math.max(0, t - 0.05)), [[-16, -PUSH_W], [-16, -60], [-16, 0]], 3910);
+  ctx.save(); ctx.translate(P.x, P.y); ctx.rotate(P.rot);
+  // the handle going back up out of the picture to whoever is pushing
+  const h = taperItem([[0, -PUSH_W * 0.6], [-420, -620]], 9, 9, 3915, BR.sign); ctx.fillStyle = '#c9a05a'; ctx.fill(polyPath(h.pts)); brush(h.pts, BR.sign, 3915, true);
+  // snow heaped up in front of the blade
+  const heap = closedCurve([[26, 2], [34, -30], [52, -56], [70, -40], [84, -14], [92, 2]], 4); ctx.fillStyle = COL.paper; ctx.fill(polyPath(heap)); brush(heap, BR.fine, 3916, true, 0.95, rgbaOf(COL.snowEdge, 0.95), rgbaOf(COL.snowEdge, 0.6));
+  const blade = [[-10, -PUSH_W], [24, -PUSH_W + 6], [30, 0], [-12, 0]]; ctx.fillStyle = COL.pusher; ctx.fill(polyPath(blade)); brush(blade, BR.sign, 3917, true);
+  ctx.restore();
+}
+Object.assign(DZK, {
+  pusher: {pose: pusherPose, hit: PUSHER_HIT, reach: 140, cut: 1.0, carry: 1.05, end: 2.2, kick: 1, grab: 0.1, sub: 3, step: t => pusherStep(t), onStrike: () => scrapeSound(), draw: (P, t) => drawPusher(P, t)}
+});
+
+/* ---------- in the greenhouse, after a clear: the spider steps back from its web, raises a little instant camera and looks at the whole of it.
+   the shutter goes just as the side of the greenhouse is rolled up and the cold blows in; the picture keeps a blur of plastic and a few threads ---------- */
+let photo = null;
+const AIM_RAISE = 0.5, AIM_LOOK = 1.5, AIM_PAD = 0.3;
+function ringReach(){
+  // how far out the sticky silk goes from the centre
+  const h = hubNode; if (h < 0 || DEAD[h]) return 0;
+  let r = 0;
+  for (const ch of CHAINS){ if (ch.dead || ch.type !== 'sticky' || ch.foreign) continue; for (const n of ch.nodes) if (!DEAD[n]) r = Math.max(r, Math.hypot(X[n] - X[h], Y[n] - Y[h])); }
+  return r;
+}
+function photoSpot(){
+  // a point on a frame line a step outside the sticky rings, from where the spider can see all of its web
+  const h = hubNode; if (h < 0 || DEAD[h]) return -1;
+  const want = ringReach() + 34;
+  let best = -1, bs = 1e9;
+  for (const ch of CHAINS){
+    if (ch.dead || ch.snapped || ch.type !== 'drag' || ch.hidden || ch.foreign) continue;
+    for (const n of ch.nodes){
+      if (DEAD[n] || !standable(n) || stickyOnly(n)) continue;
+      const d = Math.hypot(X[n] - X[h], Y[n] - Y[h]);
+      const sc = Math.abs(d - want) + (d < want - 10 ? 200 : 0) + (Y[n] < Y[h] - 30 ? 30 : 0);
+      if (sc < bs){ bs = sc; best = n; }
+    }
+  }
+  return best;
+}
+function startPhotoClear(){
+  phase = 'clear'; phaseT = 0;
+  for (const b of bugs) if (b.state === 'stuck') buzzSet(b.voice, 0, 0);
+  clr = {step: 'cheer', t: 0, T: 0, hops: 0, path: [], k: 0, home: false, ev: [], strike: 0, gust: 0, calm: 0, photo: true};
+  const onWeb = sp.state === 'walk' && isWalk(sp.c);
+  let walk = 0;
+  if (onWeb){
+    const q = photoSpot(), P = q >= 0 ? pathTo(q, 700) : null;
+    if (P){ clr.path = P; walk = pathLen(P) / HOME_V; }
+  }
+  // the blow is timed once the camera comes up (the walk out can take longer or shorter)
+  clr.strike = 1e9; clr.ev = [];
+  if (!onWeb) photoAim();
+  photo = {step: 'wait', t0: clock, img: null, n: 0, frame: null, lookT: -9, shotT: -9};
+  void walk;
+}
+function photoAim(){
+  const C = clr, at = C.T + AIM_PAD + AIM_RAISE + AIM_LOOK;
+  C.step = 'aim'; C.t = 0; sp.moving = false;
+  strikeAt(at, C.T);
+  C.ev.push({t: at - 0.001, fn: shutter, done: false});
+}
+function photoClearUpdate(dt){
+  const C = clr;
+  if (sp.state !== 'walk' || !isWalk(sp.c)){ sp.cam = 0; if (sp.state === 'drop') dropUpdate(dt); else if (sp.state === 'walk') startDestroyDrop(); return; }
+  if (C.step === 'home'){
+    // out along the lines to the spot, the way it goes home after any other clear
+    const P = C.path; let move = HOME_V * 1.8 * dt, guard = 0;
+    sp.moving = false;
+    while (P.length && move > 1e-6 && C.k < P.length && guard++ < 16){
+      const tgt = P[C.k];
+      if (CI[sp.c] !== tgt && CJ[sp.c] !== tgt){
+        const from = P[C.k - 1]; let e = -1;
+        if (from !== undefined) for (const c of ADJ[from]) if (isWalk(c) && (CI[c] === tgt || CJ[c] === tgt)){ e = c; break; }
+        if (e < 0){ C.k = P.length; break; }
+        sp.c = e; sp.t = CI[e] === from ? 0 : 1;
+      }
+      const a = CI[sp.c], b = CJ[sp.c], ex = X[b] - X[a], ey = Y[b] - Y[a], L = Math.hypot(ex, ey) || 1e-6, fwd = b === tgt, sg = fwd ? 1 : -1;
+      const rem = (fwd ? 1 - sp.t : sp.t) * L;
+      sp.lastMove = [sg * ex / L, sg * ey / L]; sp.moving = true;
+      if (move < rem){ sp.t += sg * move / L; move = 0; }
+      else { sp.t = fwd ? 1 : 0; move -= rem; C.k++; }
+    }
+    settle(dt);
+    if (C.k >= P.length || C.t > 7) photoAim();
+    return;
+  }
+  // facing the middle of the web, the camera comes up in the front legs; then it looks through it
+  const bb = webBBox(), h = hubNode >= 0 && !DEAD[hubNode] ? hubNode : -1;
+  const tx = h >= 0 ? X[h] : bb.mx, ty = h >= 0 ? Y[h] : bb.my;
+  sp.moving = false; settle(dt);
+  turnTo(Math.atan2(ty - sp.y, tx - sp.x), dt, 5);
+  sp.cam = smooth((C.t - AIM_PAD * 0.5) / AIM_RAISE);
+  if (photo.step === 'wait' && C.t > AIM_PAD + AIM_RAISE * 0.85){ photo.step = 'look'; photo.lookT = clock; photo.frame = photoFrame(); cameraUp(); }
+}
+function photoFrame(){
+  // what the picture takes in: the web and a little round it, square
+  const bb = webBBox(), h = hubNode >= 0 && !DEAD[hubNode] ? [X[hubNode], Y[hubNode]] : [bb.mx, bb.my], r = Math.max(70, ringReach() + 24);
+  const cx = clamp(h[0], r, VW - r), cy = clamp(h[1], r - 60, GROUND - r * 0.6);
+  return {x: cx - r, y: cy - r, w: 2 * r, h: 2 * r};
+}
+function shutter(){
+  if (!photo) return;
+  if (!photo.frame) photo.frame = photoFrame();
+  photo.step = 'shot'; photo.shotT = clock; photo.n = 0;
+  shutterClick();
+}
+function camLegs(){
+  // the front legs hold the camera by its sides
+  const c = Math.cos(sp.h), s = Math.sin(sp.h), k = SPS * sp.cam;
+  for (const lg of sp.legs){
+    if (lg.k !== 0) continue;
+    const lx = lerp(lg.idle[0], 20 * SPS, sp.cam), ly = lerp(lg.idle[1], lg.side * 9.5 * SPS, sp.cam);
+    lg.fx = sp.x + c * lx - s * ly; lg.fy = sp.y + s * lx + c * ly; lg.state = 'air'; lg.hold = null;
+  }
+  void k;
+}
+function drawCamera(k){
+  // a small cream instant camera seen from above, its lens toward the web (in the spider's own frame: the head is toward +x)
+  ctx.save();
+  ctx.translate(lerp(9, 19, k), 0);
+  const body = roundRectPts(-4.5, -8.5, 9, 17, 2.2), lens = ellipsePts(6.4, 0, 2.6, 4.4, 12), fin = rectPts(-3, -8.5, 1.5, -5.5);
+  ctx.fillStyle = COL.camera; ctx.fill(polyPath(body));
+  ctx.fillStyle = COL.cameraDeep; ctx.fill(polyPath(fin));
+  brush(body, BR.fine, 931, true);
+  ctx.fillStyle = '#5a5f66'; ctx.fill(polyPath(lens)); brush(lens, BR.fine, 932, true);
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(6.8, -2.2, 1, 1.6);
+  brush([[-4.5, 4.2], [4.5, 4.2]], BR.grain, 933, false, 0.7);
+  ctx.restore();
+}
+function drawPhotoWorld(){
+  if (!photo || !photo.frame) return;
+  const F = photo.frame;
+  if (photo.step === 'look'){
+    // through the camera: the rest a little dimmed, the corners of the frame
+    const a = smooth((clock - photo.lookT) / 0.25);
+    ctx.save();
+    ctx.fillStyle = rgbaOf(COL.graphite, 0.13 * a);
+    ctx.beginPath(); ctx.rect(-2000, -2000, 4000 + VW, 4000 + VH); ctx.rect(F.x + F.w, F.y, -F.w, F.h); ctx.fill('evenodd');
+    const L = F.w * 0.16, cw = {...BR.strap, cw: 2.4, hw: 0.6};
+    for (const [x, y, dx, dy] of [[F.x, F.y, 1, 1], [F.x + F.w, F.y, -1, 1], [F.x, F.y + F.h, 1, -1], [F.x + F.w, F.y + F.h, -1, -1]])
+      brush([[x + dx * L, y], [x, y], [x, y + dy * L]], cw, 940 + Math.round(x + y), false, a);
+    ctx.restore();
+  }
+}
+function drawFlash(){
+  // the flash: a white blink over everything (drawn over the screen, so the picture itself does not take it in)
+  if (!photo || photo.step !== 'shot') return;
+  const a = 1 - smooth((clock - photo.shotT) / 0.24);
+  if (a > 0){ ctx.fillStyle = `rgba(255,255,255,${(0.6 * a).toFixed(3)})`; ctx.fillRect(0, 0, SW, SH); }
+}
+function photoCapture(){
+  // a moment after the shutter, what is in the frame is copied off the screen (three moments laid together: it was moving)
+  if (!photo || photo.step !== 'shot' || photo.n >= 3) return;
+  const t = clock - photo.shotT;
+  if (t < 0.14 + photo.n * 0.03) return;
+  const F = photo.frame, sx = (OX + F.x * S) * DPR, sy = (OY + F.y * S) * DPR, sw = F.w * S * DPR, sh = F.h * S * DPR, N = 256;
+  if (!photo.img){ photo.img = document.createElement('canvas'); photo.img.width = N; photo.img.height = N; }
+  const g = photo.img.getContext('2d');
+  g.save(); g.globalAlpha = 1 / (photo.n + 1);
+  try { g.drawImage(cv, sx, sy, sw, sh, 0, 0, N, N); } catch (e) {}
+  g.restore();
+  photo.n++;
+  if (photo.n === 3) developPhoto();
+}
+function developPhoto(){
+  // soft and a little warm, the way these come out: drawn small and blown up again, a wash of colour, darker at the corners
+  const N = photo.img.width, M = 76, small = document.createElement('canvas'); small.width = M; small.height = M;
+  const s = small.getContext('2d'); s.imageSmoothingEnabled = true; s.drawImage(photo.img, 0, 0, M, M);
+  const g = photo.img.getContext('2d');
+  g.save(); g.imageSmoothingEnabled = true; g.globalAlpha = 0.88; g.drawImage(small, 0, 0, N, N); g.restore();
+  g.fillStyle = 'rgba(255,214,150,0.16)'; g.fillRect(0, 0, N, N);
+  g.fillStyle = 'rgba(120,150,160,0.10)'; g.fillRect(0, 0, N, N);
+  const v = g.createRadialGradient(N / 2, N / 2, N * 0.25, N / 2, N / 2, N * 0.75);
+  v.addColorStop(0, 'rgba(40,36,30,0)'); v.addColorStop(1, 'rgba(40,36,30,0.38)');
+  g.fillStyle = v; g.fillRect(0, 0, N, N);
+}
+function drawPolaroid(){
+  // out of the camera, then up on the screen; slowly the picture comes through
+  drawFlash();
+  if (!photo || photo.step !== 'shot' || !photo.img || photo.n < 3) return;
+  const t = clock - photo.shotT - 1.1; if (t < 0) return;
+  if (!photo.ejected){ photo.ejected = true; ejectWhirr(); }
+  const iw = Math.min(176 * UIS, SW * 0.46, (SH - 2 * PM) * 0.3), side = 10 * UIS, bot = 36 * UIS, w = iw + 2 * side, h = iw + side + bot;
+  const cy = Math.min(SH * 0.42, SH - PM - 96 * UIS - h / 2), cx = SW / 2;
+  const u = easeOut(clamp(t / 0.7, 0, 1)), y = lerp(SH + h, cy, u), rot = lerp(0.22, -0.045, u);
+  ctx.save();
+  ctx.translate(cx, y); ctx.rotate(rot);
+  ctx.fillStyle = 'rgba(20,20,22,0.12)'; ctx.fill(polyPath(roundRectPts(-w / 2 + 4 * UIS, -h / 2 + 6 * UIS, w, h, 3 * UIS)));
+  const fr = roundRectPts(-w / 2, -h / 2, w, h, 2.5 * UIS);
+  ctx.fillStyle = '#fbfaf6'; ctx.fill(polyPath(fr));
+  const x0 = -w / 2 + side, y0 = -h / 2 + side;
+  ctx.fillStyle = '#2f3431'; ctx.fillRect(x0, y0, iw, iw);
+  const dev = smooth((t - 0.9) / 3.4);
+  if (dev > 0){ ctx.globalAlpha = dev; ctx.drawImage(photo.img, x0, y0, iw, iw); ctx.globalAlpha = 1; }
+  brush(fr, UB, 8501, true, 0.9);
+  brush([[x0, y0], [x0 + iw, y0], [x0 + iw, y0 + iw], [x0, y0 + iw], [x0, y0]], BR.fine, 8502, false, 0.55);
+  ctx.restore();
+}
+
+/* ---------- the stage list: two columns, and when it is taller than the screen it scrolls (a finger drags it, a mouse wheel turns it,
+   the arrow keys keep the chosen one in view) ---------- */
+let pickScroll = 0, pickView = null;
+function pickLayout(){
+  const N = STAGES.length, cols = touchUI || N > 15 ? 2 : 1, rows = Math.ceil(N / cols);
+  const head = touchUI ? 46 : 50 * UIS, foot = touchUI ? 58 : 50 * UIS;
+  const avail = SH - 2 * PM - 16 - head - foot - 12 * UIS;
+  const rowH = touchUI ? 44 : clamp(avail / rows, 30 * UIS, 40 * UIS);
+  const w = touchUI ? Math.min(cols > 1 ? 400 : 380, SW - 2 * PM - 12) : Math.min((cols > 1 ? 500 : 320) * UIS, SW - 2 * PM - 20);
+  const listH = Math.min(rowH * rows, Math.max(rowH * 3, avail));
+  const hh = head + listH + foot + 12 * UIS, x = SW / 2 - w / 2, y = Math.max(PM + 8, SH / 2 - hh / 2);
+  return {N, cols, rows, head, foot, rowH, w, colW: w / cols, listH, hh, x, y, maxScroll: Math.max(0, rowH * rows - listH)};
+}
+function inPickList(x, y){ const v = pickView; return !!v && x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h; }
+function pickCenter(){
+  const L = pickLayout(), row = Math.floor(stageIdx / L.cols);
+  pickScroll = clamp(row * L.rowH - (L.listH - L.rowH) / 2, 0, L.maxScroll);
+}
+function pickShow(){
+  // keep the chosen stage in view
+  const L = pickLayout(); if (pickSel >= L.N) return;
+  const top = Math.floor(pickSel / L.cols) * L.rowH;
+  if (top < pickScroll) pickScroll = top;
+  else if (top + L.rowH > pickScroll + L.listH) pickScroll = top + L.rowH - L.listH;
+  pickScroll = clamp(pickScroll, 0, L.maxScroll);
+}
+function pickKey(k, M){
+  const L = pickLayout(), N = L.N, c = L.cols;
+  if (k === 'arrowdown' || k === 's'){
+    if (pickSel < N) pickSel = pickSel + c < N ? pickSel + c : N;
+    else pickSel = pickSel + 1 < M ? pickSel + 1 : 0;
+  } else if (k === 'arrowup' || k === 'w'){
+    if (pickSel < N) pickSel = pickSel - c >= 0 ? pickSel - c : M - 1;
+    else if (pickSel === N) pickSel = N - 1;
+    else pickSel = pickSel - 1;
+  } else if (k === 'arrowright' || k === 'd'){
+    if (pickSel < N - 1 || (pickSel >= N && pickSel < M - 1)) pickSel++;
+  } else if (k === 'arrowleft' || k === 'a'){
+    if ((pickSel > 0 && pickSel < N) || pickSel > N) pickSel--;
+  }
+  pickShow();
+}
+// a finger or the mouse on the list: a tap takes the stage under it, a drag scrolls the list
+function listGrab(b, x, y){
+  const id = b && b.id.startsWith('stage') ? b.id : null;
+  if (id) pluck(2100, 0.04);
+  return {role: 'list', btn: id, id, x, y, y0: y, s0: pickScroll, moved: false};
+}
+function listMove(T, x, y){
+  T.x = x; T.y = y;
+  const dy = y - T.y0;
+  if (!T.moved && Math.abs(dy) > 8) T.moved = true;
+  if (T.moved){ const L = pickLayout(); pickScroll = clamp(T.s0 - dy, 0, L.maxScroll); }
+}
+function listUp(T, cancel){
+  if (cancel || T.moved || !T.btn) return;
+  if (onButton(T.x, T.y, T.btn)) tapButton(T.btn);
+}
+cv.addEventListener('wheel', e => {
+  if (!pickOpen) return;
+  e.preventDefault();
+  const L = pickLayout(), d = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? L.listH : 1);
+  pickScroll = clamp(pickScroll + d, 0, L.maxScroll);
+}, {passive: false});
 function drawStageList(){
   uiButtons.push({id: 'pickClose', x: 0, y: 0, w: SW, h: SH, enabled: true});
-  // Touch screens use two columns so every row stays finger-sized instead of squeezing fifteen tiny rows into the screen.
   // the foot always leads back to the arcade; while playing, it also offers a clean restart
-  const N = STAGES.length, again = canAgain(), cols = touchUI ? 2 : 1, rows = Math.ceil(N / cols);
-  const head = touchUI ? 46 : 50 * UIS, foot = touchUI ? 58 : 50 * UIS;
-  const rowH = touchUI ? 44 : Math.min(42 * UIS, (SH - 2 * PM - 24 - head - foot - 12 * UIS) / rows);
-  const w = touchUI ? Math.min(380, SW - 2 * PM - 12) : Math.min(320 * UIS, SW - 2 * PM - 20);
-  const hh = head + rowH * rows + foot + 12 * UIS, x = SW / 2 - w / 2, y = Math.max(PM + 8, SH / 2 - hh / 2);
-  const fs = touchUI ? Math.max(13, 14 * UIS) : Math.min(15 * UIS, rowH * 0.42), colW = w / cols;
+  const L = pickLayout(), {N, cols, rows, head, rowH, w, colW, listH, hh, x, y} = L, again = canAgain();
+  pickScroll = clamp(pickScroll, 0, L.maxScroll);
+  const fs = touchUI ? Math.max(13, 14 * UIS) : Math.min(15 * UIS, rowH * 0.42);
   ctx.fillStyle = rgbaOf(COL.paper, 0.6); ctx.fillRect(0, 0, SW, SH);
   card(x, y, w, hh);
   text('스테이지', x + 20 * UIS, y + 28 * UIS, 700, 16 * UIS, 'left');
   text(`깬 스테이지 ${cleared.size}/${N}`, x + w - 20 * UIS, y + 28 * UIS, 500, 12.5 * UIS, 'right', 0.75);
-  if (cols > 1) brush([[x + colW, y + head + 5], [x + colW, y + head + rowH * rows - 5]], BR.fine, 7098, false, 0.3);
+  const ly = y + head, scroll = L.maxScroll > 0;
+  pickView = {x: x + 2, y: ly, w: w - 4, h: listH};
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x + 2, ly, w - 4, listH); ctx.clip();
+  if (cols > 1) brush([[x + colW, ly + 5 - pickScroll], [x + colW, ly + rowH * rows - 5 - pickScroll]], BR.fine, 7098, false, 0.3);
   STAGES.forEach((st, k) => {
-    const col = k % cols, row = Math.floor(k / cols), rx = x + col * colW, ry = y + head + row * rowH;
+    const col = k % cols, row = Math.floor(k / cols), rx = x + col * colW, ry = ly + row * rowH - pickScroll;
+    if (ry + rowH < ly || ry > ly + listH) return;
     const cur = k === stageIdx, sel = !touchUI && k === pickSel, done = cleared.has(st.id);
     if (cur || sel){ ctx.fillStyle = rgbaOf(cur ? COL.graphite : COL.yellow, cur ? 0.08 : 0.45); ctx.fill(polyPath(roundRectPts(rx + 5, ry + 2, colW - 10, rowH - 4, Math.min(10 * UIS, rowH / 2 - 2)))); }
     const cy = ry + rowH / 2;
@@ -6124,25 +7843,38 @@ function drawStageList(){
       ctx.fillText('✓', rx + 9 * UIS, cy);
     }
     text(String(k + 1), rx + 24 * UIS, cy, 700, fs, 'center', cur ? 1 : 0.75);
+    // a long name is set smaller so it keeps clear of the tick
     let nameFs = fs;
-    if (touchUI){
-      const nameW = colW - 43 * UIS - 8;
-      ctx.font = `${cur ? 700 : 500} ${nameFs}px ${FONT}`;
-      const measured = ctx.measureText(st.name).width;
-      if (measured > nameW) nameFs = Math.max(11.5, nameFs * nameW / measured);
-    }
+    const nameW = colW - 43 * UIS - (touchUI ? 8 : 40 * UIS);
+    ctx.font = `${cur ? 700 : 500} ${nameFs}px ${FONT}`;
+    const measured = ctx.measureText(st.name).width;
+    if (measured > nameW) nameFs = Math.max(touchUI ? 11.5 : 10.5 * UIS, nameFs * nameW / measured);
     text(st.name, rx + 43 * UIS, cy, cur ? 700 : 500, nameFs, 'left', cur ? 1 : 0.85);
-    if (done){
+    if (done && !touchUI){
       // cleared: a green tick at the end of the row
-      if (!touchUI){
-        const cx = rx + colW - 22 * UIS, k2 = Math.min(6 * UIS, rowH * 0.2);
-        brush([[cx - k2, cy], [cx - k2 * 0.25, cy + k2 * 0.8], [cx + k2 * 1.25, cy - k2 * 1.0]], {...BR.radius, cw: 2.2 * UIS, hw: 0.6}, 7300 + k, false, 1, rgbaOf(COL.beetle, 0.95), rgbaOf(COL.beetle, 0.6));
-      }
+      const cx = rx + colW - 22 * UIS, k2 = Math.min(6 * UIS, rowH * 0.2);
+      brush([[cx - k2, cy], [cx - k2 * 0.25, cy + k2 * 0.8], [cx + k2 * 1.25, cy - k2 * 1.0]], {...BR.radius, cw: 2.2 * UIS, hw: 0.6}, 7300 + k, false, 1, rgbaOf(COL.beetle, 0.95), rgbaOf(COL.beetle, 0.6));
     }
     if (row < rows - 1) brush([[rx + 10, ry + rowH], [rx + colW - 10, ry + rowH]], BR.fine, 7100 + k, false, 0.3);
-    uiButtons.push({id: 'stage' + k, x: rx + 3, y: ry, w: colW - 6, h: rowH, enabled: true});
+    // the part of the row that shows is what can be touched
+    const by0 = Math.max(ry, ly), by1 = Math.min(ry + rowH, ly + listH);
+    if (by1 - by0 > 6) uiButtons.push({id: 'stage' + k, x: rx + 3, y: by0, w: colW - 6, h: by1 - by0, enabled: true});
   });
-  const fy = y + head + rowH * rows + 4 * UIS;
+  ctx.restore();
+  if (scroll){
+    // more above or below: the edge fades, and a thin bar on the right shows where in the list this is
+    const fade = Math.min(26 * UIS, listH * 0.2);
+    for (const [y0, dir, show] of [[ly, 1, pickScroll > 1], [ly + listH, -1, pickScroll < L.maxScroll - 1]]){
+      if (!show) continue;
+      const g = ctx.createLinearGradient(0, y0, 0, y0 + dir * fade);
+      g.addColorStop(0, rgbaOf(COL.paper, 0.95)); g.addColorStop(1, rgbaOf(COL.paper, 0));
+      ctx.fillStyle = g; ctx.fillRect(x + 3, dir > 0 ? y0 : y0 - fade, w - 6, fade);
+    }
+    const tx = x + w - 6 * UIS, t0 = ly + 6, t1 = ly + listH - 6, th = Math.max(26 * UIS, (t1 - t0) * listH / (rowH * rows)), ty = t0 + (t1 - t0 - th) * pickScroll / L.maxScroll;
+    ctx.fillStyle = rgbaOf(COL.graphite, 0.1); ctx.fill(polyPath(roundRectPts(tx - 1.5 * UIS, t0, 3 * UIS, t1 - t0, 1.5 * UIS)));
+    ctx.fillStyle = rgbaOf(COL.graphite, 0.42); ctx.fill(polyPath(roundRectPts(tx - 2 * UIS, ty, 4 * UIS, th, 2 * UIS)));
+  }
+  const fy = ly + listH + 4 * UIS;
   ctx.font = `500 ${14 * UIS}px ${FONT}`;
   const fullReset = '이 스테이지 처음부터', fullResetW = ctx.measureText(fullReset).width + 26 * UIS;
   const resetLabel = fullResetW > w - 99 * UIS ? '처음부터' : fullReset;
@@ -6163,42 +7895,161 @@ function drawStageList(){
   }
 }
 
-/* ---------- frame ---------- */
-function render(){
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = COL.paper; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.save();
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.beginPath(); ctx.rect(PM, PM, PW, PH); ctx.clip();
-  ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * OX, DPR * OY);
-  project();
-  drawBusBack();
-  drawWorld();
-  drawMotes();
-  drawShadow();
-  drawDripLines();
-  drawTargets();
-  for (const b of bugs) drawBug(b, false);
-  drawThreads();
-  drawBits();
-  drawDrops();
-  drawHubMark();
-  drawSpiralPreview();
-  drawLoose();
-  drawActionLines();
-  drawSpider();
-  drawHubLit();
-  for (const b of bugs) drawBug(b, true);
-  drawGlints();
-  drawImpacts();
-  drawBirds();
-  drawDestroyer();
-  ctx.restore();
-  drawUI();
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const pa = panelArt[boilPhase()];
-  strokeArt(pa.core, pa.hair, pa.o);
+/* ---------- winter sounds: the place itself (sleet on the awning, the hum of a vent, the fan in a greenhouse), and the things that happen in it ---------- */
+function oscAt(type, f, t){ const o = AU.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); return o; }
+function envAt(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function noiseAt(t, dur, type, f0, f1, q, vol, pan, a){
+  // noiseHit at a set time and place
+  const ac = AU.ctx, s = ac.createBufferSource(); s.buffer = AU.noise;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  const g = ac.createGain(); envAt(g, t, a || Math.min(0.012, dur * 0.2), vol, dur);
+  s.connect(f); f.connect(g); nPan(g, pan || 0).connect(AU.master); s.start(t, Math.random()); s.stop(t + dur + 0.08);
 }
+function partials(t, fs, vol, dec, pan){
+  // a few sine partials struck at once (ice, metal, glass)
+  const g = nGain(0.0001); envAt(g, t, 0.002, vol, dec); nPan(g, pan || 0).connect(AU.master);
+  fs.forEach((f, k) => { const o = oscAt('sine', f, t), og = nGain(1 / (1 + k * 0.6)); o.connect(og); og.connect(g); o.start(t); o.stop(t + dec + 0.1); });
+}
+function buildBed(kind, t){
+  const ac = AU.ctx, out = nGain(0); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 3); out.connect(AU.master);
+  const srcs = [], B = {kind, out, stop(){ for (const s of srcs) try { s.stop(); } catch (e) {} }};
+  const loop = (buf, rate, chain) => { const s = nLoop(buf, rate); wire([s, ...chain]).connect(out); s.start(t, rnd(0, 5)); srcs.push(s); return s; };
+  if (kind === 'sleet'){
+    // a fine hiss of it everywhere, and the tick of it on the awning's canvas
+    const g = nGain(0.02); loop(AU.bed, 1, [nFilt('highpass', 2400, 0.6), nFilt('bandpass', 5600, 0.6), g]);
+    const g2 = nGain(0.012); loop(AU.brown, 1.6, [nFilt('bandpass', 700, 0.8), g2]);
+    B.tick = tt => {
+      g.gain.setTargetAtTime(0.016 + 0.012 * Math.random(), tt, 0.09);
+      for (let k = 0, n = Math.floor(rnd(1, 4)); k < n; k++) noiseAt(tt + rnd(0, 0.12), 0.025, 'bandpass', rnd(1800, 3400), 900, 2.2, rnd(0.012, 0.03), rnd(-0.8, 0.2));
+    };
+  } else if (kind === 'vent'){
+    // warm air coming up through a grate: a low rumble, an airy rush, the fan somewhere below
+    loop(AU.brown, 0.8, [nFilt('lowpass', 240, 0.7), nGain(0.07)]);
+    const g = nGain(0.02); loop(AU.bed, 0.9, [nFilt('bandpass', 950, 0.5), g]);
+    const o = oscAt('triangle', 118, t), og = nGain(0.0045); wire([o, nFilt('lowpass', 300, 0.7), og]).connect(out); o.start(t); srcs.push(o);
+    B.tick = tt => g.gain.setTargetAtTime(0.017 + 0.008 * Math.sin(tt * 0.9) * Math.sin(tt * 0.31), tt, 0.3);
+  } else if (kind === 'fan'){
+    // the circulating fan up in the roof of a greenhouse, two blades beating a little
+    for (const f of [86, 86.9]){ const o = oscAt('triangle', f, t), og = nGain(0.006); wire([o, nFilt('lowpass', 380, 0.6), og]).connect(out); o.start(t); srcs.push(o); }
+    loop(AU.bed, 0.7, [nFilt('bandpass', 1300, 0.6), nGain(0.009)]);
+  }
+  return B;
+}
+function stageBeds(t){
+  if (AU.off !== null) return;
+  const want = season().bed || null;
+  if (AU.sb && AU.sb.kind !== want){ const o = AU.sb; o.out.gain.setTargetAtTime(0, t, 0.5); setTimeout(() => o.stop(), 3000); AU.sb = null; }
+  if (!want) return;
+  if (!AU.sb) AU.sb = buildBed(want, t);
+  if (AU.sb.tick) AU.sb.tick(t);
+}
+function seniorPluck(kind){
+  // the senior's own web, plucked once as it speaks: low and dry when it scolds, two warmer notes when it doesn't
+  if (!auOK()) return;
+  const t = auNow(), p = panOf(senior ? senior.x : VW / 2);
+  if (kind){ pluck(147, 0.16, p, t); pluck(196, 0.14, p, t + 0.17); }
+  else { pluck(98, 0.2, p, t); noiseAt(t, 0.06, 'lowpass', 900, 200, 0.7, 0.05, p); }
+}
+function galeSound(dur){
+  // the wind getting up and up, roaring through the guy wire, and dropping again
+  if (!auOK()) return;
+  const ac = AU.ctx, t = auNow(), d = Math.max(1.5, dur);
+  const s = nLoop(AU.bed, 0.8), f = nFilt('bandpass', 380, 0.7), g = nGain(0.0001);
+  f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(900, t + d * 0.35); f.frequency.linearRampToValueAtTime(520, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + d * 0.3); g.gain.setValueAtTime(0.22, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.6);
+  wire([s, f, g]).connect(AU.master); s.start(t, rnd(0, 5)); s.stop(t + d + 0.7);
+  const r = nLoop(AU.brown, 0.6), rg = nGain(0.0001); rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.16, t + d * 0.3); rg.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5);
+  wire([r, nFilt('lowpass', 170, 0.7), rg]).connect(AU.master); r.start(t, rnd(0, 5)); r.stop(t + d + 0.6);
+  // the wire sings
+  const o = oscAt('sawtooth', 311, t), og = nGain(0.0001), bp = nFilt('bandpass', 622, 9);
+  o.frequency.linearRampToValueAtTime(349, t + d * 0.4); o.frequency.linearRampToValueAtTime(330, t + d);
+  og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.02, t + d * 0.35); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  wire([o, bp, og]).connect(AU.master); o.start(t); o.stop(t + d + 0.1);
+  void ac;
+}
+function iceSmash(x){
+  // an icicle landing: a glassy crack and the tinkle of the bits
+  if (!auOK()) return;
+  const t = auNow(), p = panOf(x);
+  noiseAt(t, 0.09, 'highpass', 5200, 3000, 0.8, 0.2, p);
+  partials(t, [2380, 3150, 4210, 5330], 0.08, 0.32, p);
+  for (let k = 0; k < 5; k++) partials(t + 0.05 + k * rnd(0.03, 0.07), [rnd(3000, 6000), rnd(4500, 7500)], rnd(0.025, 0.045), 0.12, p + rnd(-0.2, 0.2));
+  vib(14);
+}
+function iceCrack(x){ if (!auOK()) return; const t = auNow(), p = panOf(x); noiseAt(t, 0.05, 'bandpass', 2600, 1800, 1.5, 0.12, p); partials(t, [1720, 2610], 0.04, 0.15, p); }
+function shutterClick(){
+  // the shutter: two quick dry clicks and the spring behind them
+  if (!auOK()) return;
+  const t = auNow();
+  noiseAt(t, 0.018, 'bandpass', 3200, 2400, 2.5, 0.95, 0);
+  noiseAt(t + 0.045, 0.022, 'bandpass', 2400, 1700, 2.5, 0.75, 0);
+  partials(t + 0.004, [1180, 1770], 0.09, 0.05, 0);
+  vib(18);
+}
+function cameraUp(){ if (!auOK()) return; const t = auNow(); noiseAt(t, 0.02, 'bandpass', 4200, 3000, 2, 0.2, 0); }
+function ejectWhirr(){
+  // the motor pushing the picture out
+  if (!auOK()) return;
+  const t = auNow(), d = 0.75, o = oscAt('sawtooth', 132, t), f = nFilt('bandpass', 820, 1.2), g = nGain(0.0001);
+  o.frequency.linearRampToValueAtTime(150, t + d);
+  const am = AU.ctx.createOscillator(), ag = nGain(0.35); am.frequency.value = 31; am.connect(ag); ag.connect(g.gain);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.04); g.gain.setValueAtTime(0.05, t + d - 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  wire([o, f, g]).connect(AU.master); o.start(t); am.start(t); o.stop(t + d + 0.05); am.stop(t + d + 0.05);
+  noiseAt(t + 0.05, d - 0.1, 'bandpass', 2600, 2200, 1, 0.025, 0, 0.05);
+}
+function slushSound(x){
+  // a heavy wet load sliding off and landing
+  if (!auOK()) return;
+  const t = auNow(), p = panOf(x);
+  noiseAt(t, 0.55, 'lowpass', 1400, 180, 0.8, 0.34, p, 0.05);
+  noiseAt(t + 0.03, 0.3, 'bandpass', 900, 300, 1.2, 0.12, p);
+  thump(0.5);
+}
+function plasticRustle(dur, vol, pan, t0){
+  // crinkling plastic: a run of short bright bursts
+  if (!auOK()) return;
+  const t = t0 === undefined ? auNow() : t0;
+  for (let s = 0; s < dur; s += rnd(0.025, 0.06)) noiseAt(t + s, rnd(0.02, 0.05), 'bandpass', rnd(2600, 6400), rnd(1800, 3000), 1.4, vol * 4 * rnd(0.4, 1), (pan || 0) + rnd(-0.15, 0.15));
+}
+function coatSwish(){
+  // a long padded coat brushing past: two soft swishes
+  if (!auOK()) return;
+  const t = auNow();
+  noiseAt(t, 0.42, 'bandpass', 1600, 650, 0.9, 0.45, 0.4, 0.08);
+  noiseAt(t + 0.36, 0.38, 'bandpass', 1400, 600, 0.9, 0.32, -0.3, 0.08);
+}
+function ratchet(t, n, dt0, vol){
+  // a crank going round: so many clicks
+  for (let k = 0; k < n; k++) noiseAt(t + k * dt0 * rnd(0.9, 1.1), 0.014, 'bandpass', 2900, 2200, 3, vol, 0.6);
+}
+function crankSound(){ if (!auOK()) return; const t = auNow(); ratchet(t, 14, 0.07, 0.28); plasticRustle(1.0, 0.02, 0.6, t + 0.2); }
+function tongsClack(x){
+  // two steel jaws snapping shut
+  if (!auOK()) return;
+  const t = auNow(), p = panOf(x);
+  noiseAt(t, 0.02, 'highpass', 3500, 2500, 0.8, 0.3, p);
+  partials(t, [1830, 2770, 4120], 0.07, 0.16, p);
+}
+function scrapeSound(){
+  // a plastic snow pusher shoved over the ground, snow packing up in front of it
+  if (!auOK()) return;
+  const t = auNow(), d = 0.75;
+  noiseAt(t, d, 'bandpass', 700, 1300, 3, 0.6, 0.5, 0.06);
+  const o = oscAt('sawtooth', 210, t), g = nGain(0.0001), f = nFilt('bandpass', 900, 4);
+  o.frequency.linearRampToValueAtTime(260, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  wire([o, f, g]).connect(AU.master); o.start(t); o.stop(t + d + 0.05);
+  for (let k = 0; k < 6; k++) noiseAt(t + k * 0.11, 0.06, 'lowpass', 1800, 500, 0.8, 0.2, 0.4 - k * 0.15);
+}
+function cableSound(){
+  // a string of lights pulled taut and dragged: a zip, and the little bulbs knocking
+  if (!auOK()) return;
+  const t = auNow();
+  noiseAt(t, 0.35, 'bandpass', 700, 2600, 1.2, 0.5, -0.5, 0.05);
+  for (let k = 0; k < 7; k++) partials(t + 0.05 + k * rnd(0.03, 0.06), [rnd(2600, 3600), rnd(4800, 5600)], 0.035, 0.08, rnd(-0.6, 0.6));
+}
+function stickWhoosh(){ if (!auOK()) return; const t = auNow(); noiseAt(t, 0.3, 'bandpass', 500, 2400, 1.1, 0.6, -0.3, 0.04); }
 
 /* ---------- run ---------- */
 measure();
@@ -6331,6 +8182,27 @@ if (MANUAL){
     season(i){ seasonOverride = i; render(); return season(); },
     maxZ(){ let m = 0; for (let i = 0; i < X.length; i++) if (!DEAD[i] && KIND[i] === K_THREAD) m = Math.max(m, Math.abs(Z[i])); return m; },
     stretch(){ let worst = 0; for (const ch of CHAINS){ if (ch.dead || ch.snapped) continue; let tot = 0; for (const c of ch.cons){ const i = CI[c], j = CJ[c]; tot += Math.hypot(X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i]); } worst = Math.max(worst, (tot / ch.restTotal - 1) / (ch.brk - 1)); } return worst; },
+    wet(x, y){ return isWet(x, y); },
+    senior(){ const s = senior; return s ? {mode: s.mode, x: +s.x.toFixed(1), y: +s.y.toFixed(1), bub: s.bub ? s.bub.text : null, scolded: s.scolded, praised: s.praised} : null; },
+    photo(){ return photo ? {step: photo.step, shot: !!photo.img, t: +(clock - photo.t0).toFixed(2)} : null; },
+    lift(){ return objLift.map((L, o) => L ? {o, x: +L.x.toFixed(1), y: +L.y.toFixed(1), a: +(L.a || 0).toFixed(3)} : null).filter(Boolean); },
+    list(){ const L = pickLayout(); return {scroll: pickScroll, max: L.maxScroll, rowH: L.rowH, cols: L.cols, listH: L.listH, y: L.y + L.head}; },
+    scrollList(v){ pickScroll = v; render(); return pickScroll; },
+    gale(){ return {k: galeK, load: windLoadK, brk: brkScale, snow: snowLoad, snowBrk}; },
+    updraft(x, y){ return windAt(x, y); },
+    clearNow(){ settleSpider(); stopBuzzes(); bugs = []; result = {pass: true}; startClear(); return clr ? clr.step : null; },
+    photoDbg(){ return photo ? {step: photo.step, n: photo.n, frame: photo.frame, shotT: photo.shotT, clock, img: !!photo.img, strike: clr ? clr.strike : null, T: clr ? clr.T : null} : null; },
+    beds(){ auInit(); const r = []; for (const k of ['sleet', 'vent', 'fan']){ try { const B = buildBed(k, AU.ctx.currentTime); if (B.tick) B.tick(AU.ctx.currentTime); B.stop(); r.push(k); } catch (e) { r.push(k + ':' + e.message); } } return r; },
+    prof(n){
+      // time the parts of a frame
+      const parts = {world: drawWorld, threads: drawThreads, senior: drawSenior, spider: drawSpider, snowSilk: drawSnowOnSilk, sleet: drawSleet, flakes: drawFlakes, steam: drawSteam, motes: drawMotes, ui: drawUI};
+      const out = {};
+      ctx.save(); ctx.setTransform(DPR * S, 0, 0, DPR * S, DPR * OX, DPR * OY); project();
+      for (const k in parts){ const t0 = performance.now(); for (let i = 0; i < (n || 10); i++) parts[k](); out[k] = +((performance.now() - t0) / (n || 10)).toFixed(2); }
+      ctx.restore();
+      return out;
+    },
+
     renderAudio(sec, plan, si, beds){ return audioCheck(sec, plan, si, beds); }
   };
   async function audioCheck(sec, plan, si, beds){
@@ -6351,7 +8223,7 @@ if (MANUAL){
         hop: () => { for (let k = 0; k < 5; k++) pluck(noteOf(120, k), 0.1, 0, AU.off + 0.09 + k * 0.46); },
         lay: () => pluck(700, 0.15, 0), snap: () => pluck(900, 0.24, 0), thump: () => thump(0.85), whoosh: () => noiseHit(0.5, 500, 3800, 0.6, 0.55),
         storm: () => storm(0.95), tear: () => noiseHit(0.24, 3200, 1300, 0.8, 0.3), land: () => { thump(0.9); noiseHit(0.3, 900, 160, 0.6, 0.32, 'lowpass'); },
-        bulbul: () => bulbulCall(0, 0.07), flutter: () => flutter(0, 1.0, 0.08), bus: () => busSound(), slap: () => flyerSlap(), ladder: () => ladderClank()
+        bulbul: () => bulbulCall(0, 0.07), flutter: () => flutter(0, 1.0, 0.08), bus: () => busSound(), slap: () => flyerSlap(), ladder: () => ladderClank(), shutter: () => shutterClick(), eject: () => ejectWhirr(), ice: () => iceSmash(270), slush: () => slushSound(270), rustle: () => plasticRustle(1, 0.06, 0), coat: () => coatSwish(), crank: () => crankSound(), tongs: () => tongsClack(270), scrape: () => scrapeSound(), cable: () => cableSound(), stick: () => stickWhoosh(), gale: () => galeSound(3), senior0: () => seniorPluck(false), senior1: () => seniorPluck(true), cam: () => cameraUp()
       };
       for (const [t, what] of plan){ AU.off = t; P[what](); }
     } finally { Object.assign(AU, keep); seasonOverride = keepS; }
