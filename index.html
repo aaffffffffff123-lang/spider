@@ -2647,8 +2647,8 @@ const STAGES = [
 ,
   {
     // the first snow, in an empty playground. while the web is tried the snow settles on the sticky silk: a stretch of ring between two
-    // spokes far apart sags under it and parts. the spokes have to be close, all round. afterwards a bird comes
-    id: 'firstsnow', season: 15, noCast: true, needBridge: false, name: '첫눈', wind: [30, -4], budget: 5900, destroyer: 'pusher', bird: true,
+    // spokes far apart sags under it and parts. the spokes have to be close, all round. afterwards the web is swept away
+    id: 'firstsnow', season: 15, noCast: true, needBridge: false, name: '첫눈', wind: [30, -4], budget: 5900, destroyer: 'pusher',
     snow: {rise: 4.5, f: 26, span: 46, rate: 0.75}, snowfall: 90,
     intro: '첫눈이 와요. 정착하는 동안 눈이 끈끈이 위에 쌓여요. 살과 살 사이가 넓으면 그 사이 끈끈이가 눈 무게를 못 버텨요.',
     clue(){
@@ -2679,6 +2679,32 @@ const STAGES = [
     }
   }
 
+,
+  {
+    id: 'emptyhouse', season: 16, noCast: true, needBridge: false, noSlip: true, name: '빈집', wind: [8, -1], budget: 1950, destroyer: 'window',
+    intro: '남겨진 거미줄이에요. 뼈대는 쓰고, 끈끈이는 새로 감아요.',
+    clue(){
+      if (stageTries > 0 || stageLate()){
+        const repaired = hubNode >= 0 && collectArms(hubNode).some(a => a.ang > 0.3 && a.ang < 1.2 && a.len > 130);
+        return repaired ? '남은 벌레 자리를 새 끈끈이가 지나가게 감아요.' : '오른쪽 아래 살이 끊어져 있어요. 가운데에서 창틀로 새 살을 걸고, 벌레 자리에 끈끈이를 감아요.';
+      }
+      return '';
+    },
+    bugs: [{type: 'gnat', at: [183, 391], delay: 0.6}, {type: 'gnat', at: [300, 395], delay: 1.5},
+      {type: 'fly', at: [331, 526], delay: 2.6}, {type: 'gnat', at: [185, 548], delay: 3.7}],
+    build(){
+      const ground = addSurface([[-60, GROUND], [VW + 60, GROUND]], -1, K_GROUND, false);
+      const frame = addSurface([[91, 640], [91, 283], [407, 283]], 0, K_SURF, false);
+      const sill = addSurface([[55, 640], [510, 640]], 0, K_SURF, false);
+      joinSurf(frame[0], nearestOf(sill, 91, 640));
+      const sash = addSurface([[407, 283], [407, 640]], 1, K_SURF, false);
+      joinSurf(sash[0], frame[frame.length - 1]); joinSurf(sash[sash.length - 1], nearestOf(sill, 407, 640));
+      return {start: nearestOf(sill, 132, 640), face: -Math.PI / 2, ground, frame, sill, sash,
+        art: [makeLayer(-1, emptyHouseWall()), makeLayer(0, emptyHouseFrame()), makeLayer(1, emptyHouseSash())], objs: [245, 407]};
+    },
+    pre: oldHouseWeb,
+    tick: oldHouseTick
+  }
 ];
 
 /* ---------- season: each stage a little later in the year; it is heard (birds, cicadas, crickets) and seen in what drifts by ---------- */
@@ -2698,7 +2724,8 @@ const SEASONS = [
   {birds: 0, cicada: 0, crickets: 0, road: 0.8, fall: 'dust', minor: true, motes: 'none'},                   // a winter night
   {birds: 0, cicada: 0, crickets: 0, road: 0.6, fall: 'dust', minor: true, motes: 'none', wind: 2.4},        // a bitter wind
   {birds: 0.05, cicada: 0, crickets: 0, road: 0.25, fall: 'dew', minor: false, motes: 'none', bed: 'fan'},    // inside a greenhouse
-  {birds: 0.15, cicada: 0, crickets: 0, road: 0.4, fall: 'dew', minor: true, motes: 'snow'}                  // the first snow
+  {birds: 0.15, cicada: 0, crickets: 0, road: 0.4, fall: 'dew', minor: true, motes: 'snow'},                 // the first snow
+  {birds: 0.05, cicada: 0, crickets: 0, road: 0.25, fall: 'dust', minor: true, motes: 'none', wind: 0.25}   // sheltered behind an old window
 
 ];
 let seasonOverride = -1;
@@ -2772,7 +2799,7 @@ function glintsUpdate(dt){
   if (phase !== 'clear' || !clr || clr.step === 'cheer') return;
   if ((glintT -= dt) > 0) return;
   glintT = rnd(0.3, 0.9);
-  const live = CHAINS.filter(ch => !ch.dead && !ch.snapped && ch.type === 'sticky');
+  const live = CHAINS.filter(ch => !ch.dead && !ch.snapped && (ch.type === 'sticky' && !ch.dry));
   if (live.length) glintOn(live[Math.floor(Math.random() * live.length)]);
 }
 function drawGlints(){
@@ -3925,7 +3952,7 @@ function mothCaught(b){
       if (segDist(b.x, b.y, X[i], Y[i], X[j], Y[j]) > R) continue;
       const near = Math.hypot(X[i] - b.x, Y[i] - b.y) <= Math.hypot(X[j] - b.x, Y[j] - b.y) ? i : j;
       if (KIND[near] !== K_THREAD) continue;
-      hits.set(near, (hits.get(near) || false) || ch.type === 'sticky');
+      hits.set(near, (hits.get(near) || false) || (ch.type === 'sticky' && !ch.dry));
     }
   });
   const list = [...hits.entries()].sort((p, q) => Math.hypot(X[p[0]] - b.x, Y[p[0]] - b.y) - Math.hypot(X[q[0]] - b.x, Y[q[0]] - b.y)).slice(0, 12);
@@ -3971,7 +3998,7 @@ function stickyNear(x, y, R){
     if (DEAD[i] || KIND[i] !== K_THREAD) return;
     for (const c of ADJ[i]){
       if (!isWalk(c) || CCH[c] < 0) continue;
-      const ch = CHAINS[CCH[c]]; if (ch.dead || ch.type !== 'sticky') continue;
+      const ch = CHAINS[CCH[c]]; if (ch.dead || ch.dry || ch.type !== 'sticky') continue;
       const j = CI[c] === i ? CJ[c] : CI[c], d = segDist(x, y, X[i], Y[i], X[j], Y[j]);
       if (d < bd){ bd = d; best = c; }
     }
@@ -4078,7 +4105,7 @@ function support(x, y, T){
       const j = CI[c] === i ? CJ[c] : CI[c], d = segDist(x, y, X[i], Y[i], X[j], Y[j]);
       if (d > R) continue;
       const key = ch.type === 'sticky' && ch.ring !== undefined ? 'r' + ch.ring : 'c' + ch.id, e = seen.get(key);
-      if (!e) seen.set(key, {sticky: ch.type === 'sticky', segs: [[i, j]]});
+      if (!e) seen.set(key, {sticky: ch.type === 'sticky' && !ch.dry, segs: [[i, j]]});
       else e.segs.push([i, j]);
     }
   });
@@ -4116,7 +4143,7 @@ function impact(b){
       if (segDist(b.tx, b.ty, X[i], Y[i], X[j], Y[j]) > R) continue;
       const near = Math.hypot(X[i] - b.tx, Y[i] - b.ty) <= Math.hypot(X[j] - b.tx, Y[j] - b.ty) ? i : j;
       if (KIND[near] !== K_THREAD) continue;
-      hits.set(near, (hits.get(near) || false) || ch.type === 'sticky');
+      hits.set(near, (hits.get(near) || false) || (ch.type === 'sticky' && !ch.dry));
     }
   });
   const list = [...hits.entries()].sort((p, q) => Math.hypot(X[p[0]] - b.tx, Y[p[0]] - b.ty) - Math.hypot(X[q[0]] - b.tx, Y[q[0]] - b.ty)).slice(0, 12);
@@ -5137,7 +5164,7 @@ function restSpot(){
   // a point on the sticky silk, away from the spider and from the bugs already in the web
   const out = [];
   for (const ch of CHAINS){
-    if (ch.dead || ch.snapped || ch.type !== 'sticky') continue;
+    if (ch.dead || ch.snapped || ch.dry || ch.type !== 'sticky') continue;
     for (let k = 1; k < ch.nodes.length - 1; k++){
       const n = ch.nodes[k];
       if (DEAD[n] || Math.hypot(X[n] - sp.x, Y[n] - sp.y) < 34) continue;
@@ -5224,7 +5251,7 @@ function spend(ch, group){
 function refreshStats(){
   stats.bridges = 0; stats.drops = 0; stats.lays = 0; stats.sticky = 0;
   for (const ch of CHAINS){
-    if (ch.dead || ch.foreign || ch.hidden) continue;
+    if (ch.dead || ch.foreign || ch.hidden || ch.dry) continue;
     if (ch.how === 'cast') stats.bridges++;
     else if (ch.how === 'drop') stats.drops++;
     else if (ch.how === 'lay' && ch.type === 'drag') stats.lays++;
@@ -5294,6 +5321,7 @@ function truncateUndo(e){
 }
 function takeSnap(){
   return {n: X.length, m: CI.length, X: X.slice(), Y: Y.slice(), Z: Z.slice(), PX: PX.slice(), PY: PY.slice(), PZ: PZ.slice(), CB: CB.slice(), DEAD: DEAD.slice(),
+    resident: stageInfo.resident ? {released: stageInfo.resident.released, wobble: stageInfo.resident.wobble} : null,
     snapped: CHAINS.map(c => c.snapped), silk: silkLeft, spc: sp.c, spt: sp.t, sph: sp.h, splm: sp.lastMove.slice()};
 }
 function restoreSnap(s){
@@ -5303,6 +5331,7 @@ function restoreSnap(s){
   for (let c = 0; c < s.m; c++) CB[c] = s.CB[c];
   CHAINS.forEach((ch, k) => { ch.snapped = s.snapped[k]; });
   silkLeft = s.silk;
+  if (s.resident && stageInfo.resident) Object.assign(stageInfo.resident, s.resident);
   sp.state = 'walk'; sp.lay = null; sp.cast = null; sp.spi = null; sp.hang = null; sp.fall = null;
   sp.c = s.spc; sp.t = s.spt; sp.h = s.sph; sp.lastMove = s.splm.slice(); sp.moving = false;
   if (isWalk(sp.c)){
@@ -5458,7 +5487,7 @@ function flowUpdate(){
   } else if (phase === 'swipe'){
     swipeUpdate();
     // the last stage: no moving on. once the spider hangs there among the wreck, a bird comes down for it
-    if (stage.bird){ if (!snatch && phaseT > 4.4 && sp.state !== 'gone') startSnatch(); }
+    if (stageIdx === STAGES.length - 1){ if (!snatch && phaseT > 4.4 && sp.state !== 'gone') startSnatch(); }
     else if (phaseT > 5.2){ phase = 'after'; phaseT = 0; }
   }
   else if (phase === 'after') swipeUpdate();
@@ -5875,6 +5904,7 @@ function update(dt){
   birdsUpdate(dt);
   stageUpdate(dt);
   physics(dt);
+  oldResidentContact();
   looseUpdate(dt);
   if (objSway.length) peelUpdate();
   dripsUpdate(dt);
@@ -5921,7 +5951,7 @@ function drawThreads(){
     }
     const sticky = ch.type === 'sticky';
     const o = sticky ? BR.spiral : (ch.how === 'cast' ? BR.frame : BR.radius);
-    const P = ch.foreign ? (sticky ? G.fsticky : G.fdrag) : sticky ? (hot ? G.stickyHot : G.sticky) : (hot ? G.dragHot : G.drag);
+    const P = (ch.foreign || ch.aged) ? (sticky ? G.fsticky : G.fdrag) : sticky ? (hot ? G.stickyHot : G.sticky) : (hot ? G.dragHot : G.drag);
     const n = ch.nodes, last = n.length - 1, upto = rev * last, J = o.jit;
     let pen = false;
     for (let k = 1; k <= last; k++){
@@ -5947,7 +5977,7 @@ function drawThreads(){
         const hx = nx * ca - ny * sa, hy = nx * sa + ny * ca, hl = o.len * HV[3] / 2;
         P.hair.moveTo(cx - hx * hl, cy - hy * hl); P.hair.lineTo(cx + hx * hl, cy + hy * hl);
       }
-      if (sticky){
+      if (sticky && !ch.dry){
         const B = ch.foreign ? fbeads : hot ? beadsHot : beads, nb = Math.max(1, Math.round(L / 3.4));
         for (let j = 0; j < nb; j++){
           const tt = (j + 0.5) / nb; if (tt > frac) break;
@@ -6887,6 +6917,7 @@ function render(){
   drawLoose();
   drawActionLines();
   drawSenior();
+  drawOldResident();
   drawSpider();
   drawHubLit();
   for (const b of bugs) drawBug(b, true);
@@ -7307,6 +7338,152 @@ function stageReset(){
   steam = []; steamT = 0; flakes = []; snowLoad = 0; windLoadK = 1; brkScale = 1; galeK = 0;
   objLift = []; ice = []; senior = null; photo = null;
 }
+
+/* ---------- an abandoned home: usable silk, spent capture rings, and its last resident ---------- */
+function emptyHouseWall(){
+  const out = [], add = (pts, color, seed, o = BR.fine) => out.push({pts, color, seed, o, closed: !!color});
+  add(rectPts(42, 247, 570, 680), '#f5f3ee', 4100);
+  add(rectPts(91, 283, 550, 640), '#fffefa', 4101);
+  // Worn plaster and a few dead ivy stems; the opening itself stays quiet and legible.
+  for (const [x, y, sd] of [[44, 352, -1], [48, 537, -1], [485, 701, 1]]){
+    add([[x, y], [x + sd * 8, y + 14], [x + sd * 3, y + 27], [x + sd * 15, y + 36]], null, 4102 + y);
+  }
+  add([[18, 800], [29, 756], [22, 714], [38, 675], [31, 618]], null, 4103, BR.stem);
+  add([[28, 753], [5, 733], [-8, 701]], null, 4104);
+  add([[23, 716], [54, 709], [65, 692]], null, 4105);
+  add([[38, 677], [11, 659], [15, 637]], null, 4106);
+  return out;
+}
+function emptyHouseFrame(){
+  const out = [], add = (pts, color, seed, o = BR.sign) => out.push({pts, color, seed, o, closed: !!color});
+  for (const [i, box] of [[0, [67, 260, 91, 654]], [1, [67, 260, 570, 283]], [2, [55, 640, 570, 663]]])
+    add(rectPts(...box), '#c6c8b1', 4140 + i);
+  add(rectPts(55, 663, 570, 672), '#9c9c88', 4143);
+  add([[77, 276], [77, 634]], null, 4144, BR.fine);
+  add([[70, 649], [556, 649]], null, 4145, BR.fine);
+  add([[78, 272], [558, 272]], null, 4146, BR.fine);
+  for (const [x, y, n] of [[73, 338, 0], [80, 553, 1], [183, 647, 2], [320, 267, 3]])
+    add([[x, y], [x + 6, y - 2], [x + 4, y + 9], [x - 2, y + 16]], '#9c8167', 4150 + n, BR.grain);
+  for (let k = 0; k < 18; k++){
+    const x = 107 + hsh(k, 411) * 289, y = 647 + hsh(k, 412) * 4;
+    add([[x, y], [x + 1.7 + hsh(k, 413) * 3, y - 1]], null, 4160 + k, BR.grain);
+  }
+  return out;
+}
+function emptyHouseSash(){
+  const out = [], add = (pts, color, seed, o = BR.sign) => out.push({pts, color, seed, o, closed: !!color});
+  add(rectPts(407, 283, 623, 640), '#edf1ee', 4200);
+  add(rectPts(407, 283, 425, 640), '#b4baa6', 4201);
+  add(rectPts(425, 283, 623, 297), '#c6c8b1', 4202);
+  add(rectPts(425, 626, 623, 640), '#c6c8b1', 4203);
+  add([[414, 292], [414, 632]], null, 4204, BR.fine);
+  // A small latch makes this unmistakably a sliding window, even when only its edge is visible.
+  add(rectPts(411, 436, 435, 444), '#777d71', 4205, BR.fine);
+  add(rectPts(430, 439, 435, 468), '#777d71', 4206, BR.fine);
+  add([[447, 334], [473, 306]], null, 4207, BR.grain);
+  add([[445, 358], [491, 308]], null, 4208, BR.grain);
+  return out;
+}
+function oldHouseWeb(info){
+  const old = (a, b, type = 'drag', slack = 1.015) => {
+    const ch = makeChain(a, b, type, slack, 'inherited');
+    ch.pre = true; ch.aged = true; ch.dry = type === 'sticky'; ch.born = -9;
+    return ch;
+  };
+  const hub = addP(240, 435, 0, 0, -1, K_THREAD);
+  const ends = [[info.frame, 91, 435], [info.frame, 91, 315], [info.frame, 240, 283], [info.sash, 407, 315],
+    [info.sash, 407, 435], [info.sash, 407, 620], [info.sill, 240, 640], [info.frame, 91, 620]];
+  const spokes = ends.map(([ids, x, y]) => old(hub, nearestOf(ids, x, y)));
+  const arms = spokes.map(ch => ({ch, nodes: ch.nodes, ang: Math.atan2(Y[ch.nodes[ch.nodes.length - 1]] - 435, X[ch.nodes[ch.nodes.length - 1]] - 240)})).sort((a, b) => a.ang - b.ang);
+  // The silk is still a physical network. Gaps and loose ends belong to real broken constraints.
+  for (const r of [48, 78, 128]){
+    const at = arms.map(A => nearestOf(A.nodes, 240 + Math.cos(A.ang) * r, 435 + Math.sin(A.ang) * r));
+    for (let k = 0; k < at.length; k++){
+      if ((r === 48 && k === 2) || (r === 128 && k === 4)) continue;
+      const ch = old(at[k], at[(k + 1) % at.length], 'sticky', 1.06);
+      if (r === 78 && k === 5){ CB[ch.cons[ch.cons.length >> 1]] = 1; ch.snapped = true; }
+    }
+  }
+  const torn = spokes[5], split = Math.floor(torn.cons.length * 0.35);
+  CB[torn.cons[split]] = 1; torn.snapped = true;
+  torn.frayed = true;
+  // Two actual tethers carry the body, so footsteps and fresh silk transmit motion to it.
+  const a = nearestOf(spokes[6].nodes, 240, 566), b = nearestOf(spokes[7].nodes, 168, 527);
+  const p = addP(208, 572, 0, 0, -1, K_BUG), head = addP(219, 584, 0, 0, -1, K_BUG);
+  INV[p] = 0.5; INV[head] = 1;
+  const link = (u, v, slack) => addC(u, v, Math.hypot(X[u] - X[v], Y[u] - Y[v]) * slack, 0.8, -1, false);
+  const links = [link(p, a, 1.015), link(head, b, 1.015)];
+  link(p, head, 1);
+  info.resident = {p, head, a, b, links, released: false, wobble: 0};
+  info.oldHub = hub; info.oldSpokes = spokes.map(ch => ch.id);
+}
+function oldHouseTick(dt){
+  const r = stageInfo.resident; if (!r) return;
+  const v = Math.hypot(X[r.p] - PX[r.p], Y[r.p] - PY[r.p], Z[r.p] - PZ[r.p]);
+  r.wobble += (clamp(v * 0.24, 0, 0.32) - r.wobble) * Math.min(1, dt * 16);
+  if (r.released){ FY[r.p] += 1200; FY[r.head] += 600; }
+}
+function oldResidentContact(){
+  const r = stageInfo.resident; if (!r || !r.released) return;
+  // The body lands on the ledge instead of passing through the painted wood.
+  for (const n of [r.p, r.head]) if (X[n] >= 55 && X[n] <= 510 && Y[n] > 623){
+    PX[n] = X[n] - (X[n] - PX[n]) * 0.45;
+    PZ[n] = Z[n] - (Z[n] - PZ[n]) * 0.45;
+    Y[n] = 623; PY[n] = 623; Z[n] = 0; PZ[n] = 0;
+  }
+}
+function drawOldResident(){
+  const r = stageInfo.resident; if (!r) return;
+  const p = proj(X[r.p], Y[r.p], Z[r.p]), h = proj(X[r.head], Y[r.head], Z[r.head]);
+  // These strands are rendered to the very same particles used by the solver.
+  for (const [k, node] of [[0, r.a], [1, r.b]]) if (!CB[r.links[k]]){
+    const a = proj(X[node], Y[node], Z[node]), b = k ? h : p;
+    brush([[a[0], a[1]], [b[0], b[1]]], BR.fine, 4260 + k, false, 0.55);
+  }
+  ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(Math.atan2(h[1] - p[1], h[0] - p[0])); ctx.scale(0.83 * p[2], 0.83 * p[2]);
+  const dark = rgbaOf('#665f50', 0.9), hair = rgbaOf('#665f50', 0.55);
+  // All eight legs fold inward. No autonomous twitch, blink, or living idle cycle.
+  for (const sd of [-1, 1]) for (let k = 0; k < 4; k++){
+    const x = 19 - k * 2.6, tip = 2 + k * 2.8, q = r.wobble * (k === 0 ? 12 : 3) * sd;
+    brush([[x, sd * 3.8], [x + 7 - k * 4, sd * (17 + k * 1.8)], [tip - 8, sd * (13 - k)], [tip + q, sd * (4.5 + k * 0.5)]],
+      BR.leg, 4270 + (sd + 1) * 8 + k, false, 0.95, dark, hair);
+  }
+  const abdomen = ABDOMEN.map(([x, y]) => [x * 0.9 + 14, y * 0.83]);
+  ctx.fillStyle = '#c2b784'; ctx.fill(polyPath(abdomen));
+  ctx.save(); ctx.clip(polyPath(abdomen)); ctx.fillStyle = '#77705d';
+  for (const x of [-8, -1, 6]) ctx.fillRect(x, -10, 2.6, 20);
+  ctx.restore(); brush(abdomen, BR.body, 4290, true, 0.9, dark, hair);
+  const cap = CARAPACE.map(([x, y]) => [x + 14, y * 0.85]);
+  ctx.fillStyle = '#d6cfb7'; ctx.fill(polyPath(cap)); brush(cap, BR.body, 4291, true, 0.9, dark, hair);
+  brush([[25, -2], [28, -3], [27, 0]], BR.fine, 4292, false, 0.8, dark, hair);
+  brush([[25, 2], [28, 3], [27, 1]], BR.fine, 4293, false, 0.8, dark, hair);
+  ctx.restore();
+}
+function oldWindowStep(t){
+  const u = smooth((t - 0.08) / 1.3);
+  objLift[1] = {x: 192 * u, y: 0};
+  if (u > 0.24 && !dz.torn){
+    dz.torn = true;
+    // Old and new silk alike peel off the moving sash; no intact invisible anchors remain.
+    for (const ch of CHAINS){
+      if (ch.dead) continue;
+      for (const k of [0, ch.nodes.length - 1]){
+        const n = ch.nodes[k], c = ch.cons[k === 0 ? 0 : ch.cons.length - 1];
+        if (PIN[n] && OBJ[n] === 1 && !CB[c]) breakC(c);
+      }
+    }
+    const r = stageInfo.resident;
+    if (r){ r.released = true; for (const c of r.links) CB[c] = 1; }
+    noiseHit(0.2, 2200, 650, 0.7, 0.12);
+  }
+}
+Object.assign(DZK, {
+  window: {pose: () => ({x: 407, y: 435, rot: 0, sc: 1}), hit: [], reach: 0, cut: 0, carry: 0, end: 2.2,
+    kick: 1, grab: 0, sub: 1, step: oldWindowStep, draw: () => {},
+    approach: [[0.1, () => footfall(530, 0.2)], [1.25, () => pluck(620, 0.1, 0.65)],
+      [1.5, () => noiseHit(0.12, 1600, 600, 1.4, 0.1)]],
+    onStrike: () => noiseHit(1.2, 280, 900, 0.6, 0.15)}
+});
 
 /* ---------- winter passers-by ---------- */
 // the shop owner, from the doorway, shoves the sagging awning up from under it with a broom handle to get the slush off, jabs twice, and pulls it back out sideways
@@ -8126,7 +8303,7 @@ if (MANUAL){
     targets(){ return stage.bugs.filter(b => b.at).map(b => b.at); },
     lanes(){ return stage.bugs.filter(b => b.path).map(b => b.path); },
     laneHot(){ return laneHot.slice(); },
-    nearSticky(x, y){ let bd = 1e9; for (const ch of CHAINS){ if (ch.dead || ch.type !== 'sticky') continue; const n = ch.nodes; for (let k = 1; k < n.length; k++){ if (DEAD[n[k]] || DEAD[n[k - 1]]) continue; const d = segDist(x, y, X[n[k - 1]], Y[n[k - 1]], X[n[k]], Y[n[k]]); if (d < bd) bd = d; } } return bd; },
+    nearSticky(x, y){ let bd = 1e9; for (const ch of CHAINS){ if (ch.dead || ch.dry || ch.type !== 'sticky') continue; const n = ch.nodes; for (let k = 1; k < n.length; k++){ if (DEAD[n[k]] || DEAD[n[k - 1]]) continue; const d = segDist(x, y, X[n[k - 1]], Y[n[k - 1]], X[n[k]], Y[n[k]]); if (d < bd) bd = d; } } return bd; },
     chainPts(id){ const ch = CHAINS[id]; return ch ? ch.nodes.filter(n => !DEAD[n]).map(n => [+X[n].toFixed(1), +Y[n].toFixed(1)]) : null; },
     buttons(){ return uiButtons.filter(b => b.enabled).map(b => ({id: b.id, x: b.circle ? b.cx : b.x + b.w / 2, y: b.circle ? b.cy : b.y + b.h / 2})); },
     ui(){ return {UIS, stickR: stickR(), SW, SH, touchUI, stick: {...stick}}; },
@@ -8185,6 +8362,7 @@ if (MANUAL){
     wet(x, y){ return isWet(x, y); },
     senior(){ const s = senior; return s ? {mode: s.mode, x: +s.x.toFixed(1), y: +s.y.toFixed(1), bub: s.bub ? s.bub.text : null, scolded: s.scolded, praised: s.praised} : null; },
     photo(){ return photo ? {step: photo.step, shot: !!photo.img, t: +(clock - photo.t0).toFixed(2)} : null; },
+    resident(){ const r = stageInfo.resident; return r ? {body: [X[r.p], Y[r.p], Z[r.p]], head: [X[r.head], Y[r.head], Z[r.head]], released: r.released, wobble: r.wobble, tethers: r.links.filter(c => !CB[c]).length} : null; },
     lift(){ return objLift.map((L, o) => L ? {o, x: +L.x.toFixed(1), y: +L.y.toFixed(1), a: +(L.a || 0).toFixed(3)} : null).filter(Boolean); },
     list(){ const L = pickLayout(); return {scroll: pickScroll, max: L.maxScroll, rowH: L.rowH, cols: L.cols, listH: L.listH, y: L.y + L.head}; },
     scrollList(v){ pickScroll = v; render(); return pickScroll; },
@@ -8246,4 +8424,5 @@ if (MANUAL){
 
 </body>
 </html>
+
 
