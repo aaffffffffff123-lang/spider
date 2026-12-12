@@ -137,14 +137,334 @@ html{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--paper);overflow:hidden;overscroll-behavior:none}
 body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;padding-left:env(safe-area-inset-left, 0px);padding-right:env(safe-area-inset-right, 0px);box-sizing:border-box}
 #c{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#languageButton,#languageDialog{font-family:"Noto Sans KR",system-ui,sans-serif;color:var(--graphite);background:var(--paper)}
+#languageButton{position:fixed;left:0;top:0;width:44px;height:44px;padding:0;border:0;background:transparent;cursor:pointer;touch-action:manipulation}
+#languageButton span{display:inline-flex;align-items:center;justify-content:center;width:31px;height:27px;border:1.5px solid var(--graphite);border-radius:48%;background:var(--paper);font-size:14px;font-weight:700}
+#languageButton small{font-size:10px}
+#languageDialog{box-sizing:border-box;width:min(290px,90vw);border:2px solid var(--graphite);border-radius:14px;padding:20px;touch-action:manipulation}
+#languageDialog::backdrop{background:rgb(20 20 22 / 35%)}
+#languageDialog label{display:block;font-weight:700;margin-bottom:10px}
+#languageDialog select,#languageDialog button{box-sizing:border-box;width:100%;min-height:44px;font:inherit;color:inherit;background:white;border:1px solid var(--graphite);border-radius:8px;padding:6px 10px}
+#languageDialog button{margin-top:12px;background:var(--yellow);font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="거미살이. 거미가 되어 자리마다 튼튼한 거미줄을 치는 퍼즐 게임"></canvas>
+<button id="languageButton" type="button" aria-haspopup="dialog" aria-controls="languageDialog" aria-label="언어"><span aria-hidden="true">文<small>A</small></span></button>
+<dialog id="languageDialog" aria-labelledby="languageLabel">
+  <label id="languageLabel" for="languagePicker">언어</label>
+  <select id="languagePicker"><option value="auto">자동</option></select>
+  <button id="languageReturn" type="button">돌아가기</button>
+</dialog>
 <script>
 (() => {
 'use strict';
 const cv = document.getElementById('c');
+/* Korean, English, Japanese, Simplified and Traditional Chinese. */
+const messages = {
+  leafPeeled: ["잎이 바람에 젖혀지면서 거기 건 줄이 떨어졌어요. 흔들리지 않는 데에 거세요.","A gust flipped the leaf and pulled your silk loose. Anchor it somewhere steady.","風で葉がめくれ、そこに掛けた糸が外れました。揺れない所に掛けましょう。","风掀起了叶子，挂在上面的丝脱落了。把丝固定在稳固的地方吧。","風掀起了葉子，掛在上面的絲脫落了。把絲固定在穩固的地方吧。"],
+  stickyLesson: ["끈끈이 감기","Spin a sticky ring","粘る糸を巻く","绕一圈粘丝","繞一圈黏絲"],
+  stickyIntro: ["거미줄 뼈대는 이미 쳐져 있어요. 이제 벌레가 달라붙는 끈끈이실을 감을 차례예요.","The frame is ready. Wind sticky silk around it to catch insects.","巣の骨組みはできています。虫がくっつく粘り糸を巻きましょう。","蛛网骨架已经搭好。现在绕上粘丝，让虫子粘在网上。","蛛網骨架已經搭好。現在繞上黏絲，讓蟲子黏在網上。"],
+  spokeLesson: ["살 치기","Build the spokes","放射糸を張る","铺设辐射丝","鋪設輻射絲"],
+  spokeIntro: ["건너가는 줄과 내려온 줄은 쳐져 있어요. 이번에는 둘이 만나는 가운데에서 세로줄(살)을 쳐요.","The bridge and drop line are in place. Spin spokes from the hub where they meet.","橋糸と下へ垂らした糸があります。交わる中心から放射状に糸を張りましょう。","桥丝和垂下的丝都已就位。从两条丝交会的网心向外拉出辐射丝。","橋絲和垂下的絲都已就位。從兩條絲交會的網心向外拉出輻射絲。"],
+  castLesson: ["실 날리기","Cast a line","糸を飛ばす","让丝随风飘","讓絲隨風飄"],
+  castIntro: ["이번에는 처음부터 다 쳐요. 먼저 바람에 실을 날려서 건너편 해바라기에 걸어요.","Start a web from scratch. Let the wind carry your first line to the sunflower across the gap.","今回は一から巣を作ります。まず風に糸を乗せて向かいのヒマワリに掛けましょう。","这次从头织网。先让风把丝送到对面的向日葵上。","這次從頭織網。先讓風把絲送到對面的向日葵上。"],
+  castSunflower: ["해바라기 줄기를 타고 벌레 동그라미보다 높이 올라간 다음, {0} 누르고 있어요. 실이 바람을 타고 날아가요.","Climb the sunflower stalk above the insect circles, then hold {0}. The wind will carry your silk.","ヒマワリの茎を虫の丸より高く登り、{0}を長押し。糸が風に乗って飛びます。","沿向日葵茎爬到虫子圆圈上方，再按住{0}，丝就会随风飘出去。","沿向日葵莖爬到蟲子圓圈上方，再按住{0}，絲就會隨風飄出去。"],
+  bridgeTooLow: ["건너간 줄이 동그라미들보다 낮아요. {0} 누르고, 더 높이 올라가서 다시 날려 보세요.","The bridge is below the circles. Press {0}, climb higher and cast again.","橋糸が丸より低いようです。{0}を押し、もっと高い所から飛ばし直しましょう。","桥丝比圆圈低。按{0}撤回，爬高些再放一次丝。","橋絲比圓圈低。按{0}撤回，爬高些再放一次絲。"],
+  moveHub: ["가운데 옮기기","Move the hub","中心を移す","移动网心","移動網心"],
+  moveHubIntro: ["이번에는 벌레 자리가 건너가는 줄보다 한참 아래예요. 뼈대실이 가장 많이 모인 곳이 노란 가운데가 돼요. 벌레들 사이에서 새로 줄을 모아 가운데를 옮겨 봐요.","The insects are well below the bridge. The yellow hub is where the most frame lines meet. Bring lines together between the insects to move it.","虫の丸は橋糸のずっと下です。骨糸が一番多く集まる所が黄色い中心。虫の間に糸を集めて中心を移しましょう。","虫子远在桥丝下方。骨架丝汇集最多的地方就是黄色网心。在虫子中间多拉几条丝，让网心移过去。","蟲子遠在橋絲下方。骨架絲匯集最多的地方就是黃色網心。在蟲子中間多拉幾條絲，讓網心移過去。"],
+  stakeTop: ["지지대 꼭대기","Atop the stake","支柱の先端","支杆顶端","支桿頂端"],
+  stakeIntro: ["파리 둘이 고추 지지대 둘레로 와요. 지지대 꼭대기도 거미줄의 가운데가 될 수 있어요.","Two flies are coming to the pepper stake. Its tip can serve as your hub.","トウガラシの支柱にハエが2匹来ます。支柱の先端も巣の中心になります。","两只苍蝇会来到辣椒支杆旁。支杆的顶端也能当作网心。","兩只蒼蠅會來到辣椒支桿旁。支桿的頂端也能當作網心。"],
+  twoCircles: ["살을 따라 바깥으로 나가다가, 점선이 두 동그라미를 한꺼번에 지날 때 {0} 누르세요.","Walk out along a spoke. Press {0} when the dotted line crosses both circles.","放射糸を外へ進み、点線が2つの丸を同時に通る所で{0}を押しましょう。","沿辐射丝向外走，等虚线同时穿过两个圆圈时按{0}。","沿輻射絲向外走，等虛線同時穿過兩個圓圈時按{0}。"],
+  tieAtCorn: ["줄이 동그라미 위를 지나가게 해서, 옥수수대나 말뚝이나 땅에 닿은 데서 손을 떼세요.","Run the line through a circle. Release when you reach a cornstalk, a post or the ground.","糸を丸に通し、トウモロコシの茎か杭、地面に着いたら指を離しましょう。","让丝穿过圆圈，碰到玉米秆、木桩或地面时松开。","讓絲穿過圓圈，碰到玉米稈、木樁或地面時松開。"],
+  stakeStartWrong: ["이 줄은 꼭대기가 아닌 데서 시작했어요. 꼭대기 끝에 서서 시작해야 꼭대기에 줄이 모여요. {0} 누르면 취소돼요.","This line started below the tip. Start right at the tip so the lines meet there. Press {0} to undo.","この糸の始点は先端からずれています。先端に立って張り始めましょう。{0}で取り消せます。","这条丝没有从顶端出发。站到顶端再拉丝，丝才会在那里汇合。按{0}可撤销。","這條絲沒有從頂端出發。站到頂端再拉絲，絲才會在那裡匯合。按{0}可復原。"],
+  stakeHubCount: ["꼭대기에서 동그라미마다 줄을 하나씩 쳐요. 꼭대기에 줄이 세 개 모이면 꼭대기가 '가운데'가 돼요. (지금 {0}개)","Spin one line from the tip through each circle. Three lines make the tip a hub. Lines so far: {0}.","先端から丸ごとに1本ずつ張りましょう。先端に3本集まると中心になります。今は{0}本です。","从顶端向每个圆圈各拉一条丝。三条丝汇合时，顶端就会成为网心。现在有{0}条。","從頂端向每個圓圈各拉一條絲。三條絲匯合時，頂端就會成為網心。現在有{0}條。"],
+  startAtStake: ["여기서 {0} 누른 채 걸어가면 줄이 꼭대기에서 나와요.","Hold {0} and walk from here to spin a line from the tip.","ここから{0}を押したまま歩くと、先端から糸を引けます。","从这里按住{0}往外走，就能从顶端拉丝。","從這裡按住{0}往外走，就能從頂端拉絲。"],
+  equalStake: ["지지대 꼭대기는 두 동그라미에서 거리가 똑같아요. 꼭대기 끝까지 올라가 보세요.","The top of the stake is equally far from both circles. Climb right to the tip.","支柱の先端から2つの丸までは同じ距離です。先端まで登ってみましょう。","支杆顶端到两个圆圈一样远。爬到最顶端看看。","支桿頂端到兩個圓圈一樣遠。爬到最頂端看看。"],
+  flowerSign: ["표지판과 나뭇가지","Sign and branch","立て札と枝","告示牌与树枝","告示牌與樹枝"],
+  signIntro: ["하루살이 셋과 벌 하나가 와요. 동그라미마다 끈끈이 줄이 지나가야 해요.","Three mayflies and a bee are coming. Sticky silk must cross every circle.","カゲロウが3匹、ハチが1匹来ます。どの丸にも粘り糸を通しましょう。","三只蜉蝣和一只蜜蜂要来了。每个圆圈都要有粘丝穿过。","三隻蜉蝣和一隻蜜蜂要來了。每個圓圈都要有黏絲穿過。"],
+  reverseWind: ["바람이 반대로 불어요. 높은 데서 날려야 건너편에 닿아요.","The wind has reversed. Cast from high enough to reach the other side.","風が逆向きです。高い所から飛ばせば向こう側に届きます。","风向反了。要从高处放丝，才能够到对面。","風向反了。要從高處放絲，才能夠到對面。"],
+  signTop: ["화단에","Keep off","花だんに","请勿进入","請勿進入"],
+  signBottom: ["들어가지 마세요","the flower bed","入らないで","花坛","花壇"],
+  underLaundry: ["빨랫줄 아래","Clothesline","物干し綱の下","晾衣绳下","曬衣繩下"],
+  laundryIntro: ["파리 셋이 와요. 실이 빠듯해서 끈끈이는 한 바퀴밖에 못 감아요.","Three flies are coming. You only have silk for one sticky ring.","ハエが3匹来ます。粘り糸を巻けるのは1周だけです。","三只苍蝇要来了。手头的丝只够绕一圈粘丝。","三隻蒼蠅要來了。手頭的絲只夠繞一圈黏絲。"],
+  laundryRing: ["살을 따라 바깥으로 나가다가, 점선이 세 동그라미를 한꺼번에 지날 때 실을 누르세요.","Walk out along a spoke. Start spinning when the dotted line crosses all three circles.","放射糸を外へ進み、点線が3つの丸を同時に通る所で糸を張りましょう。","沿辐射丝向外走，等虚线同时穿过三个圆圈时开始绕丝。","沿輻射絲向外走，等虛線同時穿過三個圓圈時開始繞絲。"],
+  laundrySilk: ["실이 모자라요. 고추 지지대 꼭대기가 세 동그라미에서 거리가 똑같아요. 꼭대기를 가운데로 삼아 보세요.","Silk is scarce. The pepper stake’s tip is equally far from all three circles. Make it your hub.","糸が足りません。トウガラシの支柱の先端は3つの丸から等距離です。そこを中心にしてみましょう。","丝不多了。辣椒支杆顶端到三个圆圈一样远，试着用它当网心。","絲不多了。辣椒支桿頂端到三個圓圈一樣遠，試著用它當網心。"],
+  laundryHub: ["꼭대기에서 파리마다 줄을 하나씩 쳐요. 세 번째 줄을 치면 꼭대기가 '가운데'가 돼요.","Run a line from the tip to each fly. The third line makes the tip your hub.","先端からハエごとに1本ずつ張りましょう。3本目で先端が中心になります。","从顶端向每只苍蝇各拉一条丝。拉到第三条，网心就会移到顶端。","從頂端向每只蒼蠅各拉一條絲。拉到第三條，網心就會移到頂端。"],
+  laundryAnchor: ["여기서 {0} 누른 채 걸어가면 줄이 꼭대기에서 나와요. 줄이 파리 동그라미를 지날 때 손을 떼세요.","Hold {0} and walk from the tip. Release once the line crosses a fly’s circle.","ここから{0}を押したまま歩き、先端からの糸がハエの丸を通ったら離しましょう。","在顶端按住{0}往外走，等丝穿过苍蝇的圆圈时松开。","在頂端按住{0}往外走，等絲穿過蒼蠅的圓圈時松開。"],
+  climbStake: ["고추 지지대 꼭대기가 세 동그라미에서 거리가 똑같아요. 꼭대기 끝까지 올라가 보세요.","The stake tip is equally far from all three circles. Climb to the very top.","支柱の先端から3つの丸までは同じ距離です。一番上まで登りましょう。","支杆顶端到三个圆圈一样远。试着爬到最顶端。","支桿頂端到三個圓圈一樣遠。試著爬到最頂端。"],
+  oneRing: ["세 동그라미에서 거리가 똑같은 곳을 가운데로 삼으면, 한 바퀴로 셋을 다 지나가요.","Put the hub equally far from all three circles. One ring will cross them all.","3つの丸から等距離の所を中心にすれば、1周で全部の丸を通れます。","把网心放在离三个圆圈一样远的位置，一圈就能全部穿过。","把網心放在離三個圓圈一樣遠的位置，一圈就能全部穿過。"],
+  wallCorner: ["담벼락 구석","Wall corner","塀のすみ","围墙一角","圍牆一角"],
+  wallIntro: ["담벼락 구석으로 벌레가 와요. 실이 아주 조금밖에 없어요.","Insects are coming to the corner of the wall. You have very little silk.","塀のすみに虫が来ます。使える糸はほんの少しです。","虫子会飞到墙角。你的丝只剩一点点。","蟲子會飛到牆角。你的絲只剩一點點。"],
+  wallHub: ["구석을 가로지르는 줄을 하나 치고, 그 줄 위 한 점에서 벽과 턱으로 줄을 두세 개 더 치면 거기가 가운데가 돼요. 작게 쳐야 실이 남아요.","Bridge the corner. From one point on that line, add two or three lines to the wall and ledge to make a hub. Keep it small to save silk.","すみを横切る糸を1本張り、その上の1点から塀や段に2、3本足すと中心になります。小さく張って糸を節約しましょう。","先拉一条横跨墙角的丝，再从丝上同一点往墙和台沿拉两三条，就有网心了。网小一点才省丝。","先拉一條橫跨牆角的絲，再從絲上同一點往牆和台沿拉兩三條，就有網心了。網小一點才省絲。"],
+  wallAnchor: ["벽과 화단 턱도 줄을 거는 틀이 돼요.","The wall and the flower bed’s rim can anchor your web.","塀や花だんの縁にも糸を掛けられます。","围墙和花坛边沿也能固定蛛丝。","圍牆和花壇邊沿也能固定蛛絲。"],
+  waspLane: ["말벌 다니는 길","Wasp lane","スズメバチの通り道","胡蜂的航线","虎頭蜂的航線"],
+  waspIntro: ["말벌이 빨간 점선을 따라 지나가요. 말벌이 끈끈이에 닿으면 거미줄을 다 찢어요.","A wasp follows the red dotted path. If it hits sticky silk, it will tear the web apart.","スズメバチは赤い点線に沿って飛びます。粘り糸に触れると巣を引き裂きます。","胡蜂会沿红色虚线飞过。一旦碰到粘丝，它就会扯破蛛网。","虎頭蜂會沿紅色虛線飛過。一旦碰到黏絲，它就會扯破蛛網。"],
+  poleWind: ["바람이 전봇대에서 왼쪽으로 불어요. 날리는 높이에 따라 걸리는 데가 달라요.","Wind blows left from the utility pole. Casting height changes where the line catches.","電柱から左へ風が吹いています。糸を飛ばす高さで掛かる場所が変わります。","风从电线杆向左吹。放丝的高度会改变落点。","風從電線桿向左吹。放絲的高度會改變落點。"],
+  belowWasps: ["말벌 길보다 낮게 줄을 걸고 그 아래에만 치면, 끈끈이가 말벌 길에 닿지 않아요.","Anchor below the wasp’s path and build beneath that line to keep sticky silk clear.","スズメバチの道より低い所に糸を掛け、その下だけに巣を張りましょう。","把丝挂在胡蜂航线下方，只在丝下面织网，粘丝就碰不到它。","把絲掛在虎頭蜂航線下方，只在絲下面織網，黏絲就碰不到它。"],
+  eaves: ["처마 밑","Under the eaves","軒下","屋檐下","屋檐下"],
+  eavesIntro: ["비가 그친 처마 밑이에요. 물방울이 떨어지는 데를 건너가는 실은 바로 끊어져요.","The rain has stopped. Any line that crosses the dripping water snaps at once.","雨上がりの軒下です。しずくの通り道に張った糸はすぐに切れます。","雨停了。屋檐下仍在滴水，穿过落水处的丝会马上断掉。","雨停了。屋檐下仍在滴水，穿過落水處的絲會馬上斷掉。"],
+  moveHubCount: ["여기에 줄이 {0}개 모였어요. '가운데'에는 {1}개가 모여 있어요. 여기도 {2}개가 되면 '가운데'가 이리로 옮겨와요.","{0} lines meet here, and {1} at the hub. Bring the total here to {2} to move the hub over.","ここには{0}本、今の中心には{1}本の糸があります。ここが{2}本になれば中心が移ります。","这里汇集了{0}条丝，原网心有{1}条。这里达到{2}条时，网心就会移过来。","這裡匯集了{0}條絲，原網心有{1}條。這裡達到{2}條時，網心就會移過來。"],
+  crossDrips: ["이쪽은 다 감았어요. 물방울 떨어지는 데 건너편에도 거미줄을 따로 쳐요.","This side is finished. Build a separate web on the other side of the drip.","こちらは巻けました。しずくの向こう側にも別の巣を張りましょう。","这边绕好了。在滴水处的另一边另织一张网吧。","這邊繞好了。在滴水處的另一邊另織一張網吧。"],
+  twoWebs: ["물방울 떨어지는 데 양쪽에 거미줄을 하나씩 쳐요. 한쪽을 다 감은 다음, 지금 '가운데'에 모인 만큼 건너편에도 뼈대실을 모으면 가운데가 옮겨가요.","Build a web on each side of the drip. Finish one side, then gather as many frame lines on the other to shift the hub.","しずくの両側に巣を1つずつ作ります。片側を巻き終えたら、中心と同じ本数の骨糸を反対側に集めて中心を移しましょう。","在滴水处两边各织一张网。先绕完一边，再在另一边汇集与原网心同样多的骨架丝，网心就会移过去。","在滴水處兩邊各織一張網。先繞完一邊，再在另一邊匯集與原網心同樣多的骨架絲，網心就會移過去。"],
+  persimmon: ["감나무 아래","Persimmon tree","柿の木の下","柿子树下","柿子樹下"],
+  beetleIntro: ["풍뎅이가 와요. 무거워서, 줄이 성긴 데는 뚫고 나가요.","A beetle is coming. It’s heavy enough to punch through a loose web.","コガネムシが来ます。重いので、目の粗い巣は突き抜けてしまいます。","金龟子要来了。它很重，会冲破稀疏的网。","金龜子要來了。它很重，會衝破稀疏的網。"],
+  fenceWind: ["바람이 울타리 쪽으로 불어요. 울타리 기둥 높이에서 날려 보세요.","The wind is blowing toward the fence. Cast level with a fence post.","風は柵のほうへ吹いています。柵の柱と同じ高さで飛ばしてみましょう。","风正吹向篱笆。试着从与篱笆柱齐平的高度放丝。","風正吹向籬笆。試著從與籬笆柱齊平的高度放絲。"],
+  busStop: ["버스 정류장","Bus stop","バス停","公交站","公車站"],
+  daisyIntro: ["하루살이 여섯 마리가 개망초 둘레로 와요. 실이 빠듯해서 끈끈이는 두 바퀴밖에 못 감아요.","Six mayflies are gathering around the fleabane. You have silk for only two sticky rings.","ヒメジョオンの周りにカゲロウが6匹来ます。粘り糸は2周分だけです。","六只蜉蝣会飞到一年蓬周围。丝只够织两圈粘丝。","六隻蜉蝣會飛到一年蓬周圍。絲只夠織兩圈黏絲。"],
+  unreachedCircles: ["아직 줄이 안 지나간 동그라미가 {0}개 있어요. 꼭대기에서 그 동그라미 위로도 줄을 쳐요.","Circles still missing a line: {0}. Run lines from the tip through those circles too.","まだ糸の通っていない丸が{0}個あります。先端からそこにも糸を通しましょう。","还有{0}个圆圈没有丝穿过。从顶端向这些圆圈也拉上丝。","還有{0}個圓圈沒有絲穿過。從頂端向這些圓圈也拉上絲。"],
+  twoRadii: ["여섯 마리 모두 개망초 꼭대기에서 거리가 둘 중 하나예요. 꼭대기를 '가운데'로 삼으면 두 바퀴로 다 지나가요.","The six mayflies sit at two distances from the flower tip. Put your hub there to reach them all in two rings.","6匹は花の先端から、近い組と遠い組に分かれています。先端を中心にすれば2周で全部届きます。","六只蜉蝣到花顶的距离只有两种。把网心放在花顶，两圈就能全部穿过。","六隻蜉蝣到花頂的距離只有兩種。把網心放在花頂，兩圈就能全部穿過。"],
+  flowerHubCount: ["꼭대기에서 동그라미마다 줄을 하나씩 쳐요. 꼭대기에 줄이 {0} 개 모이면 꼭대기가 '가운데'가 돼요. (지금 {1}개)","Spin a line from the tip through each circle. The tip becomes the hub at {0} lines. Lines so far: {1}.","先端から丸ごとに1本ずつ張りましょう。{0}本集まると先端が中心になります。今は{1}本です。","从顶端向每个圆圈各拉一条丝。顶端汇集{0}条丝就会成为网心，现在有{1}条。","從頂端向每個圓圈各拉一條絲。頂端匯集{0}條絲就會成為網心，現在有{1}條。"],
+  three: ["세","3","3","3","3"],
+  four: ["네","4","4","4","4"],
+  five: ["다섯","5","5","5","5"],
+  six: ["여섯","6","6","6","6"],
+  seven: ["일곱","7","7","7","7"],
+  eight: ["여덟","8","8","8","8"],
+  puddle: ["물웅덩이","Roadside puddle","水たまり","路边水洼","路邊水窪"],
+  puddleIntro: ["비 온 뒤 길가에 큰 물웅덩이가 생겼어요. 하루살이들이 물 바로 위에 떠 있어요.","Rain left a big puddle by the road. Mayflies hover just above the water.","雨で道端に大きな水たまりができました。カゲロウは水面すれすれに浮かんでいます。","雨后路边积了一个大水洼。蜉蝣紧贴水面飞舞。","雨後路邊積了一個大水窪。蜉蝣緊貼水面飛舞。"],
+  mirrorWind: ["바람이 반사경 쪽으로 불어요. 억새를 타고 올라가서 날려 보세요.","The wind blows toward the road mirror. Climb the tall grass and cast.","風はカーブミラーのほうへ吹いています。ススキに登って糸を飛ばしましょう。","风吹向路边的凸面镜。爬上芒草再放丝吧。","風吹向路邊的凸面鏡。爬上芒草再放絲吧。"],
+  waterLanding: ["물 위에는 내려앉을 데가 없어요. 물 위로 낮게 건너가는 줄을 하나 더 걸어 두면, 그 줄에 내려앉을 수 있어요.","You can’t land on water. Stretch a second bridge low over the surface to land on instead.","水の上には降りられません。水面すれすれにもう1本橋糸を渡せば、そこに降りられます。","水面没有落脚点。在水面上方低低地再拉一条桥丝，就能落在丝上。","水面沒有落腳點。在水面上方低低地再拉一條橋絲，就能落在絲上。"],
+  puddleHub: ["물 위로 낮게 줄을 하나 더 건너 걸어요. 거기에 내려앉거나 거기서 줄을 쳐서 '가운데'를 하루살이들 사이로 옮겨요.","Stretch a low bridge over the water. Drop onto it or spin from it to move the hub between the mayflies.","水面近くにもう1本橋糸を渡し、そこへ降りたり糸を張ったりしてカゲロウの間に中心を移しましょう。","在水面上方低低地拉一条桥丝。落到丝上或从那里拉丝，把网心移到蜉蝣中间。","在水面上方低低地拉一條橋絲。落到絲上或從那裡拉絲，把網心移到蜉蝣中間。"],
+  taro: ["흔들리는 토란잎","Swaying taro leaves","揺れるサトイモの葉","摇晃的芋叶","搖晃的芋葉"],
+  taroIntro: ["저녁 바람이 세요. 토란잎은 바람이 불 때마다 크게 젖혀져요.","The evening wind is strong. Each gust bends the taro leaves back.","夕方の風が強く、風が吹くたびにサトイモの葉が大きく反ります。","傍晚风很大，每阵风都会把芋叶掀起来。","傍晚風很大，每陣風都會把芋葉掀起來。"],
+  looseLeaf: ["아직 잎에 걸린 줄이 있어요. 바람이 세게 불면 떨어져요.","Some silk is still attached to a leaf. A strong gust will pull it loose.","まだ葉に掛かった糸があります。強い風が吹くと外れます。","还有丝挂在叶子上。大风一来就会脱落。","還有絲掛在葉子上。大風一來就會脫落。"],
+  taroCast: ["잎 바로 아래, 줄기 중간쯤에서 날리면 건너편 줄기에 걸려요.","Cast from halfway up the stalk, just below the leaf, to reach the opposite stalk.","葉のすぐ下、茎の中ほどから飛ばすと向こうの茎に掛かります。","从叶片下方、茎的中段放丝，就能挂到对面的茎上。","從葉片下方、莖的中段放絲，就能掛到對面的莖上。"],
+  streetlight: ["가로등 밑","Streetlight","街灯の下","路灯下","路燈下"],
+  mothIntro: ["가로등에 불이 들어왔어요. 나방이 불빛 둘레를 빙빙 돌아요. 끈끈이가 나방 길을 한 군데만 가로질러도 붙어요.","The lamp is on. A moth circles the light. One sticky line across its flight path is enough.","街灯がともり、ガが明かりの周りを回っています。通り道を1か所でも粘り糸が横切れば捕まります。","路灯亮了，飞蛾正绕着灯光打转。只要有一条粘丝横穿它的航线，就能粘住它。","路燈亮了，飛蛾正繞著燈光打轉。只要有一條黏絲橫穿它的航線，就能黏住它。"],
+  mothHub: ["나방 길의 아래쪽 끝은 말벌 길보다 낮아요. 파리 둘을 지나는 바퀴가 거기까지 닿게, 가운데를 조금 위로 옮겨 보세요.","The bottom of the moth’s orbit is below the wasp’s path. Move the hub up a little so the ring through both flies reaches it.","ガの軌道の下端はスズメバチの道より下です。ハエ2匹を通る輪がそこに届くよう、中心を少し上げましょう。","飞蛾轨道的最低点比胡蜂航线低。把网心稍稍上移，让穿过两只苍蝇的丝圈够到那里。","飛蛾軌道的最低點比虎頭蜂航線低。把網心稍稍上移，讓穿過兩只蒼蠅的絲圈夠到那裡。"],
+  safeMothRing: ["파리 둘을 지나는 한 바퀴가 나방 길 아래쪽 끝도 지나가게 하면, 말벌 길에는 닿지 않아요.","One ring can cross both flies and the bottom of the moth’s orbit while staying clear of the wasp.","ハエ2匹とガの軌道の下端を同じ輪で通せば、スズメバチの道には触れません。","用同一圈穿过两只苍蝇和飞蛾轨道的最低点，就能避开胡蜂。","用同一圈穿過兩只蒼蠅和飛蛾軌道的最低點，就能避開虎頭蜂。"],
+  bin: ["쓰레기통 옆","By the bin","ごみ箱のそば","垃圾桶旁","垃圾桶旁"],
+  binIntro: ["말벌 두 마리가 쓰레기통 둘레를 오가요. 파리 위로도 아래로도 말벌 길이 지나가요.","Two wasps patrol the bin. Their paths pass above and below the flies.","ごみ箱の周りをスズメバチが2匹往復しています。ハエの上にも下にも通り道があります。","两只胡蜂在垃圾桶旁来回飞。苍蝇的上方和下方都有胡蜂航线。","兩只虎頭蜂在垃圾桶旁來回飛。蒼蠅的上方和下方都有虎頭蜂航線。"],
+  removeLowerSpoke: ["꼭지에서 아래로 내려간 줄이 있으면 바퀴가 아래쪽까지 돌아서 말벌 길에 걸려요. {0} 빼 보세요.","A spoke below the knob pulls the ring into the wasps’ path. Remove it with {0}.","つまみから下に糸が伸びると、輪も下に回ってスズメバチの道に掛かります。{0}で外しましょう。","从提钮向下的丝会把丝圈引到胡蜂航线上。用{0}撤掉它。","從提鈕向下的絲會把絲圈引到虎頭蜂航線上。用{0}撤掉它。"],
+  threeCircles: ["점선이 세 동그라미를 한꺼번에 지날 때 {0} 누르세요.","Press {0} when the dotted line crosses all three circles.","点線が3つの丸を同時に通る所で{0}を押しましょう。","等虚线同时穿过三个圆圈时按{0}。","等虛線同時穿過三個圓圈時按{0}。"],
+  tieAtLamp: ["줄이 동그라미 위를 지나가게 해서, 가로등이나 은행나무에 닿은 데서 손을 떼세요.","Run the line through a circle. Release at the streetlight or the ginkgo tree.","丸に糸を通し、街灯かイチョウに着いたら離しましょう。","让丝穿过圆圈，碰到路灯或银杏树时松开。","讓絲穿過圓圈，碰到路燈或銀杏樹時松開。"],
+  knobStartWrong: ["이 줄은 꼭지가 아닌 데서 시작했어요. 꼭지 끝에 서서 시작해야 꼭지에 줄이 모여요. {0} 누르면 취소돼요.","This line didn’t start at the knob. Stand on the tip before you spin. Press {0} to undo.","この糸はつまみから出ていません。つまみの先に立って張り始めましょう。{0}で取り消せます。","这条丝没有从提钮出发。站到提钮顶端再拉丝。按{0}可撤销。","這條絲沒有從提鈕出發。站到提鈕頂端再拉絲。按{0}可復原。"],
+  knobHubCount: ["꼭지에서 동그라미마다 줄을 하나씩, 위쪽으로만 쳐요. 꼭지에 줄이 세 개 모이면 꼭지가 '가운데'가 돼요. (지금 {0}개)","From the knob, spin one line up through each circle. Three lines make a hub. Lines so far: {0}.","つまみから上向きに、丸ごとに1本ずつ張りましょう。3本で中心になります。今は{0}本です。","从提钮向上给每个圆圈各拉一条丝。汇集三条就能成为网心，现在有{0}条。","從提鈕向上給每個圓圈各拉一條絲。匯集三條就能成為網心，現在有{0}條。"],
+  startAtKnob: ["여기서 {0} 누른 채 걸어가면 줄이 꼭지에서 나와요.","Hold {0} as you walk away from here to spin from the knob.","ここから{0}を押したまま歩くと、つまみから糸を引けます。","从这里按住{0}往外走，就能从提钮拉出丝。","從這裡按住{0}往外走，就能從提鈕拉出絲。"],
+  halfRing: ["쓰레기통 뚜껑 꼭지가 세 동그라미에서 거리가 똑같아요. 꼭지를 가운데로 삼고 줄을 위쪽으로만 치면, 바퀴가 위쪽 반만 감겨요.","All three circles are equally far from the bin lid’s knob. Use it as the hub, with spokes pointing up, to spin only the upper half of a ring.","ふたのつまみは3つの丸から等距離です。そこを中心にして糸を上だけに張ると、輪は上半分だけになります。","桶盖提钮到三个圆圈一样远。把它当网心，只向上拉辐射丝，就能只绕上半圈。","桶蓋提鈕到三個圓圈一樣遠。把它當網心，只向上拉輻射絲，就能只繞上半圈。"],
+  fruitForBirds: ["까치밥","Fruit for the birds","鳥に残した柿","留给鸟的柿子","留給鳥的柿子"],
+  fruitIntro: ["감나무에 까치밥이 몇 개 남았어요. 새들이 감을 먹으러 와요.","A few persimmons were left for the birds. Here they come to feed.","鳥のために残した柿の実がいくつかあります。鳥たちが食べに来ます。","树上还留着几个柿子，鸟儿要来吃了。","樹上還留著幾個柿子，鳥兒要來吃了。"],
+  fruitLines: ["감 달린 가지에 걸린 줄이 아직 {0}개 있어요. 새가 앉으면 떨어져요.","Lines still tied to fruit-bearing branches: {0}. They’ll come loose when a bird lands.","実のついた枝にまだ{0}本の糸があります。鳥がとまると外れます。","还有{0}条丝挂在结果的树枝上。鸟一落脚，丝就会掉。","還有{0}條絲掛在結果的樹枝上。鳥一落腳，絲就會掉。"],
+  fruitAnchors: ["새는 감이 달린 가지에만 앉아요. 큰 가지나 감 없는 잔가지, 담에 걸어 보세요.","Birds only land on branches with fruit. Use a main branch, a bare twig or the wall.","鳥は実のついた枝にだけとまります。太い枝や実のない小枝、塀に糸を掛けましょう。","鸟只落在有柿子的树枝上。试着把丝固定在粗枝、没结果的细枝或墙上。","鳥只落在有柿子的樹枝上。試著把絲固定在粗枝、沒結果的細枝或牆上。"],
+  firstFrost: ["첫서리","First frost","初霜","初霜","初霜"],
+  frostIntro: ["첫서리가 내렸어요. 말벌도, 무거운 메뚜기도 와요. 실은 조금밖에 없어요.","The first frost is here. A wasp and a heavy grasshopper are coming. Silk is scarce.","初霜が降りました。スズメバチと重いバッタが来ます。糸は残りわずかです。","初霜降了，胡蜂和沉甸甸的蚱蜢要来了。剩下的丝不多了。","初霜降了，虎頭蜂和沈甸甸的蚱蜢要來了。剩下的絲不多了。"],
+  frostHub: ["울타리 기둥과 가로대가 만나는 구석에 작게 치고, 가운데를 메뚜기 바로 옆에 두세요.","Build a small web where the fence post meets the rail. Put the hub right next to the grasshopper.","柵の柱と横木のすみに小さな巣を張り、バッタのすぐ横に中心を置きましょう。","在篱笆柱和横杆交接的角落织一张小网，把网心放在蚱蜢旁边。","在籬笆柱和橫桿交接的角落織一張小網，把網心放在蚱蜢旁邊。"],
+  sleet: ["진눈깨비","Sleet","みぞれ","雨夹雪","雨夾雪"],
+  sleetIntro: ["진눈깨비가 비스듬히 들이쳐요. 젖는 데로 지나가는 실은 금방 끊어져요. 차양 밑 마른 데에만 쳐요.","Sleet blows in at an angle and snaps any silk it wets. Build in the dry patch under the awning.","みぞれが斜めに吹き込み、ぬれた糸はすぐに切れます。ひさしの下の乾いた所だけに張りましょう。","雨夹雪斜着打进来，淋湿的丝很快就会断。只在遮阳篷下干燥的地方织网吧。","雨夾雪斜著打進來，淋濕的絲很快就會斷。只在遮陽篷下乾燥的地方織網吧。"],
+  sleetHub: ["마른 데는 아래로 갈수록 좁아져요. 가운데를 차양 쪽으로 올리고, 살은 벽과 차양, 접이식 팔에 걸어요.","The dry patch narrows near the ground. Move the hub up toward the awning. Anchor spokes to the wall, the awning and its folding arm.","乾いた場所は下ほど狭くなります。中心をひさしのほうへ上げて、壁やひさし、折り畳みアームに糸を掛けましょう。","越靠近地面，干燥处越窄。把网心往篷下移高些，将辐射丝挂在墙、篷和折叠支臂上。","越靠近地面，乾燥處越窄。把網心往篷下移高些，將輻射絲掛在牆、篷和折疊支臂上。"],
+  lostUmbrella: ["버려진 우산","Discarded umbrella","捨てられた傘","被丢弃的伞","被丟棄的傘"],
+  umbrellaIntro: ["누가 버리고 간 우산이에요. 우산살이 거미줄 살 노릇을 해요. 그런데 한쪽 살이 부러져 있어요.","Someone left an umbrella. Its ribs can serve as spokes, but one rib is broken.","捨てられた傘です。傘の骨が放射糸の代わりになりますが、1本折れています。","有人丢下了一把伞。伞骨可以当作辐射丝，但有一根断了。","有人丟下了一把傘。傘骨可以當作輻射絲，但有一根斷了。"],
+  extendRib: ["부러진 우산살에서 끈끈이가 멈춰요. 우산 가운데에서 부러진 살과 같은 방향으로 뼈대실을 쳐서, 살을 대걸레 자루나 종이 상자까지 길게 이어 주세요.","Sticky silk stops at the broken rib. Spin a frame line from the umbrella’s center along that rib to the mop handle or the box.","折れた骨で粘り糸が止まります。傘の中心から骨と同じ向きに骨糸を張り、モップの柄か段ボールまで延ばしましょう。","粘丝到了断伞骨就会停。从伞心沿断骨的方向拉骨架丝，一直接到拖把杆或纸箱上。","黏絲到了斷傘骨就會停。從傘心沿斷骨的方向拉骨架絲，一直接到拖把桿或紙箱上。"],
+  icicles: ["고드름","Icicles","つらら","冰柱","冰柱"],
+  icicleIntro: ["처마에 고드름이 달렸어요. 가운데 큰 고드름은 꽁꽁 얼었는데, 양옆 고드름에서는 물이 떨어져요.","Icicles hang from the eaves. The big one in the middle is frozen solid, but the ones on either side drip.","軒下につららが並んでいます。中央の大きな1本は凍ったままですが、両脇からは水が垂れています。","屋檐下挂着冰柱。中间的大冰柱冻得结实，两旁的却在滴水。","屋檐下掛著冰柱。中間的大冰柱凍得結實，兩旁的卻在滴水。"],
+  icicleWeb: ["물방울 두 줄 사이는 좁아요. 가운데 고드름에서 장독까지 세로로 길게 치고, 살도 위아래로만 뻗어 보세요.","There’s little room between the two drips. Build a tall, narrow web from the middle icicle to the crock, with spokes reaching up and down.","2本のしずくの間は狭いです。中央のつららからかめまで縦長に張り、放射糸も上下だけに伸ばしましょう。","两股滴水之间很窄。从中间的冰柱到陶缸织一张细长的网，辐射丝也只向上和向下拉。","兩股滴水之間很窄。從中間的冰柱到陶缸織一張細長的網，輻射絲也只向上和向下拉。"],
+  vent: ["환풍구","Air vent","換気口","通风口","通風口"],
+  ventIntro: ["환풍구에서 따뜻한 바람이 위로 올라와요. 깔따구들이 그 바람 속에서 놀아요.","Warm air rises from the vent. Midges are dancing in the updraft.","換気口から暖かい風が立ち上り、その中でユスリカが舞っています。","暖风从通风口上升，一群摇蚊正在风中飞舞。","暖風從通風口上升，一群搖蚊正在風中飛舞。"],
+  ventCast: ["환풍구 철망 위에서 실을 날려 보세요. 올라가는 바람을 타고 실이 위로 날아가요.","Cast from the vent grate. The rising air will carry the line upward.","換気口の網から飛ばしてみましょう。上昇気流に乗って糸が上へ飛びます。","从通风口的铁网上放丝。上升的气流会把丝带到高处。","從通風口的鐵網上放絲。上升的氣流會把絲帶到高處。"],
+  ventSpokes: ["간판에서 환풍구까지 세로줄을 몇 개 걸어요. 가운데는 깔따구들 한복판에 두세요.","Stretch several spokes from the sign to the vent. Put the hub in the middle of the midges.","看板から換気口まで何本か糸を掛け、ユスリカの群れの真ん中に中心を作りましょう。","从招牌到通风口拉几条辐射丝，把网心放在摇蚊群中央。","從招牌到通風口拉幾條輻射絲，把網心放在搖蚊群中央。"],
+  treeLights: ["가로수 조명","Tree lights","街路樹の灯り","行道树上的彩灯","行道樹上的彩燈"],
+  treeLightsIntro: ["가로수에 꼬마전구가 감겨 있어요. 겨울자나방들이 불빛 덩어리 둘레를 빙빙 돌아요.","Tiny lights wrap the street tree. Winter moths circle the clusters of light.","街路樹に小さな電球が巻かれています。フユシャクが明かりのかたまりの周りを飛んでいます。","行道树上缠着小灯泡，冬尺蛾绕着一团团灯光飞舞。","行道樹上纏著小燈泡，冬尺蛾繞著一團團燈光飛舞。"],
+  twoMoths: ["끈끈이가 나방 길을 한 군데만 가로질러도 붙어요. 두 나방 길 사이에 가운데를 두면 한 바퀴로 둘 다 닿을 수 있어요.","Sticky silk only needs to cross a moth’s orbit once. Put the hub between both orbits to reach them with one ring.","ガの軌道に1か所でも粘り糸が掛かれば捕まります。2つの軌道の間に中心を置くと、1周で両方に届きます。","粘丝只要横穿飞蛾的轨道一次就够了。把网心放在两条轨道之间，一圈就能碰到两只。","黏絲只要橫穿飛蛾的軌道一次就夠了。把網心放在兩條軌道之間，一圈就能碰到兩只。"],
+  rememberFlies: ["파리 둘도 잊지 말아요. 두 불빛 사이에서 바퀴를 크게 감아 보세요.","Remember the two flies. Spin a wide ring between the two lights.","ハエ2匹も忘れずに。2つの明かりの間で大きな輪を巻いてみましょう。","别忘了两只苍蝇。在两团灯光间绕一圈大网吧。","別忘了兩只蒼蠅。在兩團燈光間繞一圈大網吧。"],
+  cuttingWind: ["칼바람","Cutting wind","凍てつく風","刺骨寒风","刺骨寒風"],
+  cuttingWindIntro: ["칼바람이 불어요. 정착하는 동안 센 바람이 한 번 몰아쳐요. 바람 안 드는 자리에는 벌써 선배 거미가 있어요.","A bitter wind blows. A strong gust will hit as you settle in. An older spider already has the sheltered spot.","身を切るような風です。落ち着く頃に突風が来ます。風よけの場所には先輩グモがいます。","寒风刺骨。安家时还会刮来一阵强风，避风的位置已经被一只老蜘蛛占了。","寒風刺骨。安家時還會刮來一陣強風，避風的位置已經被一隻老蜘蛛佔了。"],
+  windBracing: ["정착할 때 센 바람이 한 번 몰아쳐요. 중간에 받쳐 주는 줄 없이 길게 뻗은 줄은 끊어져요. 기둥과 지선에 짧은 줄을 여러 개 걸어 받쳐 주세요.","A gust will hit as you settle in. Long unsupported lines snap. Brace them with short lines between the pole and the guy wire.","落ち着く頃に突風が来ます。支えのない長い糸は切れるので、柱と支線の間に短い糸を何本も張りましょう。","安家时会有一阵强风。没有支撑的长丝会断，在杆子和斜拉线之间多拉几条短丝支撑吧。","安家時會有一陣強風。沒有支撐的長絲會斷，在桿子和斜拉線之間多拉幾條短絲支撐吧。"],
+  narrowWindWeb: ["기둥과 지선 사이 좁은 데에 쳐요. 가운데에서 양쪽으로 짧은 살을 많이 뻗어요.","Build in the gap between the pole and guy wire. Run plenty of short spokes from the hub to both sides.","柱と支線の間の狭い所に張りましょう。中心から両側に短い放射糸を何本も伸ばします。","在杆子和斜拉线之间的窄缝里织网，从网心向两边多拉些短辐射丝。","在桿子和斜拉線之間的窄縫里織網，從網心向兩邊多拉些短輻射絲。"],
+  greenhouse: ["비닐하우스","Greenhouse","ビニールハウス","塑料大棚","塑膠大棚"],
+  greenhouseIntro: ["비닐하우스 안은 따뜻하고 바람이 없어요. 가루이가 많아요. 실은 넉넉해요. 크게, 촘촘하게 쳐 봐요.","Inside the greenhouse it’s warm and still. There are lots of whiteflies and plenty of silk. Make a big, close-knit web.","ハウスの中は暖かく、風もありません。コナジラミも糸もたっぷり。大きく目の細かい巣を張りましょう。","大棚里温暖无风，粉虱很多，丝也很充足。织一张又大又密的网吧。","大棚里溫暖無風，粉蝨很多，絲也很充足。織一張又大又密的網吧。"],
+  greenhouseSpokes: ["가루이가 가운데에서 가까운 데부터 먼 데까지 골고루 있어요. 살을 많이 걸고 바퀴를 촘촘하게 감아요.","Whiteflies are spread out at every distance from the hub. Add lots of spokes and keep the rings close together.","コナジラミは中心の近くから遠くまで散らばっています。放射糸を増やし、輪の間隔も詰めましょう。","粉虱从网心近处到远处都有。多拉些辐射丝，丝圈也绕得密一些。","粉蝨從網心近處到遠處都有。多拉些輻射絲，絲圈也繞得密一些。"],
+  firstSnow: ["첫눈","First snow","初雪","初雪","初雪"],
+  snowIntro: ["첫눈이 와요. 정착하는 동안 눈이 끈끈이 위에 쌓여요. 살과 살 사이가 넓으면 그 사이 끈끈이가 눈 무게를 못 버텨요.","The first snow is falling. Snow will collect on sticky silk as you settle in. If the spokes are too far apart, the silk between them won’t hold the weight.","初雪です。落ち着く頃には粘り糸に雪が積もります。放射糸の間隔が広いと、その間の粘り糸が雪の重みに耐えられません。","初雪落下了。安家时雪会积在粘丝上。如果辐射丝之间太宽，中间的粘丝就承受不住雪的重量。","初雪落下了。安家時雪會積在黏絲上。如果輻射絲之間太寬，中間的黏絲就承受不住雪的重量。"],
+  snowBreak: ["눈 무게에 끊어진 끈끈이는 살과 살 사이가 넓은 데예요. 바깥 바퀴까지 살을 촘촘하게 뻗어 주세요.","Where the snow broke the sticky silk, the spokes were too far apart. Add more spokes all the way to the outer ring.","雪で粘り糸が切れた所は放射糸の間隔が広すぎます。外側の輪まで届く放射糸を増やしましょう。","被雪压断粘丝的地方，辐射丝隔得太远。多拉些辐射丝，一直伸到最外圈。","被雪壓斷黏絲的地方，輻射絲隔得太遠。多拉些輻射絲，一直伸到最外圈。"],
+  snowAnchors: ["그네 줄과 가로대, 땅에 살을 촘촘하게 걸어요. 바퀴가 크면 살도 더 많아야 해요.","Anchor plenty of spokes to the swing ropes, crossbar and ground. Bigger rings need more spokes.","ブランコの縄と横棒、地面に放射糸をたくさん掛けましょう。輪が大きいほど支えも多く要ります。","在秋千绳、横杆和地面上密密地拉辐射丝。丝圈越大，需要的辐射丝越多。","在鞦韆繩、橫桿和地面上密密地拉輻射絲。絲圈越大，需要的輻射絲越多。"],
+  emptyHouse: ["빈집","Empty house","空き家","空屋","空屋"],
+  emptyHouseIntro: ["남겨진 거미줄이에요. 뼈대는 쓰고, 끈끈이는 새로 감아요.","Someone left this web behind. Keep its frame and replace the sticky silk.","主のいなくなった巣です。骨組みはそのまま使い、粘り糸を巻き直しましょう。","这是一张被留下的蛛网。沿用骨架，重新绕上粘丝吧。","這是一張被留下的蛛網。沿用骨架，重新繞上黏絲吧。"],
+  replaceSticky: ["남은 벌레 자리를 새 끈끈이가 지나가게 감아요.","Wind new sticky silk through the remaining insect circles.","残りの虫の丸を通るように、新しい粘り糸を巻きましょう。","让新的粘丝穿过剩余的虫子圆圈。","讓新的黏絲穿過剩餘的蟲子圓圈。"],
+  brokenSpoke: ["오른쪽 아래 살이 끊어져 있어요. 가운데에서 창틀로 새 살을 걸고, 벌레 자리에 끈끈이를 감아요.","The lower-right spoke is broken. Spin a new one from the hub to the window frame, then wind sticky silk through the insect circles.","右下の放射糸が切れています。中心から窓枠に張り直し、虫の丸を通るよう粘り糸を巻きましょう。","右下方的辐射丝断了。从网心到窗框补一条新丝，再绕粘丝穿过虫子圆圈。","右下方的輻射絲斷了。從網心到窗框補一條新絲，再繞黏絲穿過蟲子圓圈。"],
+  dripBroke: ["낙숫물에 줄이 끊겼어요. 물방울이 떨어지는 데를 가로지르는 실은 못 버텨요.","Dripping water snapped the silk. Lines can’t hold across a drip.","しずくで糸が切れました。水の落ちる所を横切る糸はもちません。","水滴打断了丝。丝撑不住不断落下的水滴。","水滴打斷了絲。絲撐不住不斷落下的水滴。"],
+  castSnapped: ["날리던 실이 끊어졌어요.","The line snapped in flight.","飛ばした糸が切れました。","放出的丝在半空中断了。","放出的絲在半空中斷了。"],
+  lostFooting: ["발을 헛디뎌서 떨어졌어요.","You lost your footing and fell.","足を滑らせて落ちました。","你脚下一滑，掉了下去。","你腳下一滑，掉了下去。"],
+  laySnapped: ["치던 줄이 끊어졌어요.","The line you were spinning snapped.","張りかけの糸が切れました。","正在拉的丝断了。","正在拉的絲斷了。"],
+  fellFromLine: ["줄이 끊어져서 떨어졌어요.","The line snapped and you fell.","糸が切れて落ちました。","丝断了，你也掉了下去。","絲斷了，你也掉了下去。"],
+  tooClose: ["가운데에 너무 가까워요. 살을 타고 바깥으로 조금 나가서 누르세요.","Too close to the hub. Walk a little farther out along a spoke and try again.","中心に近すぎます。放射糸を少し外へ進んでから押しましょう。","离网心太近了。沿辐射丝向外走一点再按。","離網心太近了。沿輻射絲向外走一點再按。"],
+  standOnSpoke: ["살 위에 서서 누르세요.","Stand on a spoke first.","放射糸の上に立って押しましょう。","先站到辐射丝上再按。","先站到輻射絲上再按。"],
+  gapAtHeight: ["양옆 살이 이 높이까지 안 와서 못 감아요. 가운데 쪽으로 더 들어오세요.","The neighboring spokes don’t reach this far. Move closer to the hub.","両隣の放射糸がここまで届きません。もう少し中心へ戻りましょう。","两旁的辐射丝都够不到这里。再往网心靠一点。","兩旁的輻射絲都夠不到這裡。再往網心靠一點。"],
+  needMoreSpokes: ["세로줄이 더 있어야 끈끈이를 감을 수 있어요.","Add more spokes before winding sticky silk.","粘り糸を巻くには、もっと放射糸が必要です。","再多拉些辐射丝，才能绕粘丝。","再多拉些輻射絲，才能繞黏絲。"],
+  mayfly: ["하루살이","Mayfly","カゲロウ","蜉蝣","蜉蝣"],
+  fly: ["파리","Fly","ハエ","苍蝇","蒼蠅"],
+  bee: ["벌","Bee","ハチ","蜜蜂","蜜蜂"],
+  beetle: ["풍뎅이","Beetle","コガネムシ","金龟子","金龜子"],
+  grasshopper: ["메뚜기","Grasshopper","バッタ","蚱蜢","蚱蜢"],
+  wasp: ["말벌","Wasp","スズメバチ","胡蜂","虎頭蜂"],
+  moth: ["나방","Moth","ガ","飞蛾","飛蛾"],
+  midge: ["깔따구","Midge","ユスリカ","摇蚊","搖蚊"],
+  whitefly: ["가루이","Whitefly","コナジラミ","粉虱","粉蝨"],
+  winterMoth: ["겨울자나방","Winter moth","フユシャク","冬尺蛾","冬尺蛾"],
+  birdLanded: ["새가 앉으면서 가지가 휘청해서, 거기 건 줄이 떨어졌어요. 새가 앉는 가지에는 걸지 마세요.","A bird landed and bent the branch. The lines tied there came loose. Avoid branches the birds use.","鳥がとまって枝がしなり、掛けた糸が外れました。鳥のとまる枝は避けましょう。","鸟落下时压弯了树枝，上面的丝也掉了。避开鸟会停的树枝吧。","鳥落下時壓彎了樹枝，上面的絲也掉了。避開鳥會停的樹枝吧。"],
+  outOfSilk: ["실이 모자라요.","Not enough silk.","糸が足りません。","丝不够了。","絲不夠了。"],
+  frameSilk: ["뼈대실","Frame silk","骨糸","骨架丝","骨架絲"],
+  stickySilk: ["끈끈이실","Sticky silk","粘り糸","粘丝","黏絲"],
+  restoredWeb: ["아까 친 거미줄로 돌아왔어요.","Your earlier web is back.","先ほどの巣に戻りました。","已经恢复了先前的蛛网。","已經恢復了先前的蛛網。"],
+  resetUndo: ["처음부터 다시 해요. {0} 누르면 아까 친 거미줄로 돌아가요.","Starting over. Press {0} to bring back your previous web.","初めからやり直します。{0}で先ほどの巣に戻れます。","重新开始了。按{0}可恢复之前织的网。","重新開始了。按{0}可恢復之前織的網。"],
+  cast: ["날리기","Cast","飛ばす","放丝","放絲"],
+  silk: ["실","Spin","張る","织丝","織絲"],
+  silkType: ["실 종류","Silk type","糸の種類","丝种","絲種"],
+  settle: ["정착하기","Settle in","住みつく","安家","安家"],
+  undo: ["되돌리기","Undo","戻す","撤销","復原"],
+  space: ["스페이스","Space","スペース","空格","空格"],
+  enter: ["엔터","Enter","Enter","回车","回車"],
+  castCaught: ["걸렸어요. 손을 떼면 묶여요.","It caught! Release to tie it off.","掛かりました！ 離すと結べます。","挂住了！松开就能系紧。","掛住了！松開就能系緊。"],
+  holdCast: ["건너편에 걸릴 때까지 누르고 있어요.","Keep holding until it catches on the other side.","向こうに掛かるまで押したままにしましょう。","继续按住，等丝挂到对面。","繼續按住，等絲掛到對面。"],
+  waterBelow: ["물 위에는 내려앉을 데가 없어요. 위로 밀면 도로 올라가요.","There’s nowhere to land on the water. Push up to climb back.","水には降りられません。上に押せば登り直せます。","水面没有落脚点，向上推就能爬回去。","水面沒有落腳點，向上推就能爬回去。"],
+  hangMove: ["아래로 밀면 더 내려가고, 위로 밀면 올라가요. 뭔가에 닿으면 붙어요.","Push down to descend or up to climb. Touch a surface to cling to it.","下に押すと降り、上に押すと登ります。何かに触れるとそこにつかまれます。","向下推就下降，向上推就攀爬，碰到物体就能附上去。","向下推就下降，向上推就攀爬，碰到物體就能附上去。"],
+  spinningRing: ["한 바퀴 감는 중이에요. {0} 다시 누르면 멈춰요.","Spinning one ring. Press {0} again to stop.","輪を巻いています。{0}をもう一度押すと止まります。","正在绕圈。再按一次{0}就会停下。","正在繞圈。再按一次{0}就會停下。"],
+  waspOverlap: ["끈끈이가 말벌 길(빨간 점선)에 걸쳐 있어요. 말벌이 거기 걸리면 거미줄을 찢어요. {0} 빼세요.","Sticky silk crosses the wasp’s red dotted path. A trapped wasp will rip the web. Use {0} to remove the line.","粘り糸がスズメバチの道（赤い点線）を横切っています。掛かると巣が破れるので、{0}で外しましょう。","粘丝横跨了胡蜂的红色虚线路径。胡蜂一旦被粘住就会撕破蛛网，用{0}撤掉这条丝。","黏絲橫跨了虎頭蜂的紅色虛線路徑。虎頭蜂一旦被黏住就會撕破蛛網，用{0}撤掉這條絲。"],
+  layInSleet: ["이 줄은 진눈깨비가 들이치는 데를 지나가요. 치면 바로 끊겨요.","This line crosses the sleet and will snap as soon as it’s laid.","この糸はみぞれに当たるので、張った途端に切れます。","这条丝会穿过雨夹雪，刚拉好就会断。","這條絲會穿過雨夾雪，剛拉好就會斷。"],
+  layInDrips: ["이 줄은 물방울이 떨어지는 데를 지나가요. 치면 바로 끊겨요.","This line crosses a drip and will snap as soon as it’s laid.","この糸はしずくの下を通るので、張った途端に切れます。","这条丝会穿过滴水处，刚拉好就会断。","這條絲會穿過滴水處，剛拉好就會斷。"],
+  firstSticky: ["노란 점이 거미줄의 '가운데'예요. 뼈대실은 길이 되고, 끈끈이실에는 벌레가 붙어요. {0} 눌러 끈끈이실로 바꿔 보세요.","The yellow dot is the hub. Walk on frame silk and catch insects with sticky silk. Press {0} to switch to sticky silk.","黄色い点が巣の中心です。骨糸は通り道、粘り糸は虫を捕まえる糸です。{0}で粘り糸に替えましょう。","黄点就是网心。骨架丝用来走路，粘丝用来捉虫。按{0}换成粘丝吧。","黃點就是網心。骨架絲用來走路，黏絲用來捉蟲。按{0}換成黏絲吧。"],
+  ringRadius: ["가운데에 너무 가까워요. 살을 타고 바깥으로 조금 나가세요. 노란 점에서 멀어질수록 감길 바퀴도 커져요.","You’re too close to the hub. Walk out along a spoke. The farther you go from the yellow dot, the larger the ring.","中心に近すぎます。放射糸を外へ進みましょう。黄色い点から離れるほど輪が大きくなります。","离网心太近了。沿辐射丝往外走，离黄点越远，绕出的圈越大。","離網心太近了。沿輻射絲往外走，離黃點越遠，繞出的圈越大。"],
+  ringPreview: ["세로줄(살) 위에 서면, 그 높이로 감길 줄이 점선으로 보여요.","Stand on a spoke to see a dotted preview of the ring at that height.","放射糸に立つと、その位置で巻ける輪が点線で見えます。","站到辐射丝上，就能看见虚线标出的丝圈位置。","站到輻射絲上，就能看見虛線標出的絲圈位置。"],
+  needHub: ["아직 '가운데'가 없어요. 뼈대실 세 갈래 이상이 한곳에 모이면 그곳이 가운데가 돼요.","There’s no hub yet. Bring at least three frame lines together at one point to make one.","まだ中心がありません。1点に骨糸を3本以上集めると中心になります。","还没有网心。在同一点汇集至少三条骨架丝，就能形成网心。","還沒有網心。在同一點匯集至少三條骨架絲，就能形成網心。"],
+  previewWasp: ["이 바퀴는 말벌 길을 지나가요. 말벌 길 쪽으로 살이 없어야 바퀴가 그 앞에서 끊겨요.","This ring crosses the wasp’s path. Leave out spokes on that side so the ring stops short of the path.","この輪はスズメバチの道を横切ります。道の側に放射糸がなければ、輪は手前で途切れます。","这一圈会穿过胡蜂航线。不要向航线那边拉辐射丝，让丝圈在碰到航线前停住。","這一圈會穿過虎頭蜂航線。不要向航線那邊拉輻射絲，讓絲圈在碰到航線前停住。"],
+  previewSleet: ["이 바퀴는 진눈깨비가 들이치는 데를 지나가요. 감으면 거기서 끊겨요.","This ring crosses the sleet. It will snap there.","この輪はみぞれに当たり、そこで切れます。","这一圈会穿过雨夹雪，绕到那里就会断。","這一圈會穿過雨夾雪，繞到那裡就會斷。"],
+  previewDrip: ["이 바퀴는 물방울이 떨어지는 데를 지나가요. 감으면 거기서 끊겨요.","This ring crosses dripping water. It will snap there.","この輪はしずくの下を通るので、そこで切れます。","这一圈会穿过滴水处，绕到那里就会断。","這一圈會穿過滴水處，繞到那裡就會斷。"],
+  gapTail: [" 빨간 ×는 바퀴가 끊기는 곳이에요."," A red × marks a break in the ring."," 赤い×は輪が途切れる場所です。"," 红色×表示丝圈会在那里中断。"," 紅色×表示絲圈會在那裡中斷。"],
+  allCovered: ["동그라미마다 끈끈이가 지나가요. 다 쳤으면 {0} 누르세요.{1}","Sticky silk crosses every circle. Press {0} when you’re ready.{1}","すべての丸に粘り糸が通りました。張り終えたら{0}を押しましょう。{1}","所有圆圈都有粘丝穿过。织好后按{0}。{1}","所有圓圈都有黏絲穿過。織好後按{0}。{1}"],
+  bugsCome: [" 그러면 동그라미로 벌레가 와요."," The insects will come to the circles."," すると丸の所に虫が来ます。"," 虫子会飞到圆圈那里。"," 蟲子會飛到圓圈那裡。"],
+  anotherRing: ["살을 따라 조금 옮겨서 {0} 누르면 한 바퀴 더 감아요.{1}","Move a little along the spoke, then press {0} for another ring.{1}","放射糸を少し進み、{0}を押すともう1周巻けます。{1}","沿辐射丝挪一点，再按{0}绕一圈。{1}","沿輻射絲挪一點，再按{0}繞一圈。{1}"],
+  ringAim: ["노란 '가운데'를 둘러 감길 줄이 점선으로 보여요. 살을 타고 바깥으로 나갈수록 바퀴가 커져요. 점선이 벌레 동그라미를 지날 때 {0} 누르세요.{1}","The dotted line circles the yellow hub. Walk outward for a larger ring. Press {0} when the line crosses an insect circle.{1}","黄色い中心を囲む点線が輪の目印です。外へ進むほど輪は大きくなります。虫の丸を通る所で{0}を押しましょう。{1}","虚线围着黄色网心。沿辐射丝越往外走，圈就越大。虚线经过虫子圆圈时按{0}。{1}","虛線圍著黃色網心。沿輻射絲越往外走，圈就越大。虛線經過蟲子圓圈時按{0}。{1}"],
+  movePreview: ["살을 따라 걸으면 점선이 따라 움직여요. 점선이 벌레 동그라미를 지날 때 {0} 누르세요.{1}","Walk along the spoke to move the dotted line. Press {0} when it crosses an insect circle.{1}","放射糸を歩くと点線も動きます。虫の丸を通る所で{0}を押しましょう。{1}","沿辐射丝走，虚线就会跟着移动。等它经过虫子圆圈时按{0}。{1}","沿輻射絲走，虛線就會跟著移動。等它經過蟲子圓圈時按{0}。{1}"],
+  castHigher: ["안 닿으면 더 높은 데로 올라가서 날려 보세요.","If it falls short, climb higher and cast again.","届かなければ、もっと高い所に登って飛ばしましょう。","如果够不到，就爬高一点再放丝。","如果夠不到，就爬高一點再放絲。"],
+  holdForWind: ["{0} 누르고 있으면 실이 바람을 타고 날아가요.","Hold {0} to send silk out on the wind.","{0}を押したままにすると糸が風に乗って飛びます。","按住{0}，丝就会随风飘出去。","按住{0}，絲就會隨風飄出去。"],
+  crossBridge: ["줄을 타고 건너가 보세요.","Walk across on the line.","糸を伝って向こうへ渡りましょう。","沿着丝走到对面吧。","沿著絲走到對面吧。"],
+  dropToBugs: ["벌레 동그라미들 바로 위까지 줄을 타고 가서, 아래로 밀고 있으면 실을 달고 내려가요.","Walk along the line to just above the insect circles. Hold down to lower yourself on silk.","虫の丸の真上まで糸を渡り、下に押し続けると糸を垂らして降りられます。","沿丝走到虫子圆圈正上方，持续向下推，就能吊着丝降下去。","沿絲走到蟲子圓圈正上方，持續向下推，就能吊著絲降下去。"],
+  shiftHub: ["노란 '가운데'가 벌레 동그라미들에서 멀어요. 동그라미들 사이로 내려가, 그 자리에서 뼈대실을 {0}갈래 이상 모아 보세요. 지금 가운데만큼 모이면 새로 친 쪽으로 옮겨가요.","The yellow hub is far from the insects. Drop between the circles and gather at least {0} frame lines there. Match the old hub’s line count to move it.","黄色い中心が虫の丸から遠すぎます。丸の間に降りて骨糸を{0}本以上集めましょう。今の中心と同じ本数になれば移ります。","黄色网心离虫子太远。降到圆圈之间，让至少{0}条骨架丝在那里汇合。丝数赶上原网心，网心就会移过来。","黃色網心離蟲子太遠。降到圓圈之間，讓至少{0}條骨架絲在那裡匯合。絲數趕上原網心，網心就會移過來。"],
+  twoHands: ["한 손으로 {0} 누른 채, 다른 손으로 화면 왼쪽 빈 곳을 밀어 걸어가요. 줄기나 땅에 닿으면 손을 떼세요.","Hold {0} with one hand. With the other, drag on the empty left side to walk. Release at a stalk or the ground.","片手で{0}を押したまま、もう片方の手で画面左の空いた所を滑らせて歩きます。茎や地面に着いたら離しましょう。","一只手按住{0}，另一只手在屏幕左侧空白处滑动来行走。碰到茎或地面时松开。","一隻手按住{0}，另一隻手在螢幕左側空白處滑動來行走。碰到莖或地面時松開。"],
+  walkWithSilk: ["누른 채 걸어가요. 줄이 벌레 동그라미 위를 지나가게 해서, 줄기나 땅에 닿은 데서 손을 떼면 거기까지 줄이 쳐져요.","Keep holding as you walk. Run the silk across an insect circle and release at a stalk or the ground to anchor it.","押したまま歩いて虫の丸に糸を通し、茎や地面に着いたら離すとそこに糸が掛かります。","按住并往前走，让丝穿过虫子圆圈。碰到茎或地面时松开，就能把丝固定在那里。","按住並往前走，讓絲穿過蟲子圓圈。碰到莖或地面時松開，就能把絲固定在那裡。"],
+  hubTouch: ["노란 표시가 커졌어요. 한 손으로 {0} 누른 채, 다른 손으로 화면 왼쪽 빈 곳을 밀어 걸어 나가요.","The yellow marker grew. Hold {0} with one hand and drag on the empty left side with the other to walk away.","黄色い印が大きくなりました。片手で{0}を押したまま、もう片方で画面左の空いた所を滑らせて歩き出しましょう。","黄色标记变大了。一只手按住{0}，另一只手在屏幕左边空白处滑动，向外走。","黃色標記變大了。一隻手按住{0}，另一隻手在螢幕左邊空白處滑動，向外走。"],
+  hubKeyboard: ["노란 표시가 커졌어요. 지금 {0} 누른 채 걸어 나가면 '가운데'부터 줄이 생겨요.","The yellow marker grew. Hold {0} and walk away to spin from the hub.","黄色い印が大きくなりました。今{0}を押したまま歩き出すと、中心から糸を引けます。","黄色标记变大了。现在按住{0}往外走，就能从网心拉出丝。","黃色標記變大了。現在按住{0}往外走，就能從網心拉出絲。"],
+  spinneretAtHub: ["실은 거미 배 끝에서 나와요. 배 끝을 '가운데'(노란 점)에 대면 표시가 커져요.","Silk comes from the tip of your abdomen. Touch it to the yellow hub dot and the marker grows.","糸が出るのはお腹の先です。先を中心の黄色い点に合わせると印が大きくなります。","丝从腹部末端吐出。让腹部末端碰到网心黄点，标记就会变大。","絲從腹部末端吐出。讓腹部末端碰到網心黃點，標記就會變大。"],
+  moreDirections: ["세로줄이 {0}개예요. 다시 '가운데'로 가서 다른 쪽으로도 쳐 보세요.","Spokes so far: {0}. Go back to the hub and spin in another direction.","放射糸は今{0}本です。中心に戻り、別の方向にも張りましょう。","现在有{0}条辐射丝。回到网心，也向别的方向拉丝吧。","現在有{0}條輻射絲。回到網心，也向別的方向拉絲吧。"],
+  switchToSticky: ["벌레는 끈끈이실에만 붙어요. {0} 눌러 바꿔 보세요.","Only sticky silk catches insects. Press {0} to switch.","虫がつくのは粘り糸だけです。{0}で切り替えましょう。","只有粘丝才能粘住虫子，按{0}切换吧。","只有黏絲才能黏住蟲子，按{0}切換吧。"],
+  crossTargets: ["끈끈이 줄이 벌레 동그라미 위를 지나가게 감아야 벌레가 붙어요.","Wind sticky silk across the insect circles to catch them.","虫の丸を通るように粘り糸を巻けば捕まえられます。","让粘丝绕过虫子圆圈，虫子才会被粘住。","讓黏絲繞過蟲子圓圈，蟲子才會被黏住。"],
+  readyToSettle: ["다 쳤으면 {0} 누르세요.{1}","Press {0} when your web is ready.{1}","巣ができたら{0}を押しましょう。{1}","织好网后按{0}。{1}","織好網後按{0}。{1}"],
+  heavyNeedsSupport: ["{0} 커서, 그 동그라미를 지나는 줄이 {1}개는 있어야 붙잡혀요. 지금은 {2}개예요.","{0} needs at least {1} lines across its circle to hold its weight. Lines there now: {2}.","{0}は重いので、丸を通る糸が{1}本以上必要です。今は{2}本です。","{0}很重，至少要有{1}条丝穿过圆圈才能托住它。现在有{2}条。","{0}很重，至少要有{1}條絲穿過圓圈才能托住它。現在有{2}條。"],
+  heavyNeedsSticky: ["{0} 동그라미에 줄은 넉넉해요. 끈끈이도 그 위로 지나가야 붙어요.","Enough lines cross the circle for {0}. Run sticky silk across it too.","{0}の丸には十分な糸があります。粘り糸もそこを通しましょう。","穿过{0}圆圈的丝已经够多了，还得让粘丝也经过那里。","穿過{0}圓圈的絲已經夠多了，還得讓黏絲也經過那裡。"],
+  miss: ["빈 곳","Gap","すき間","空隙","空隙"],
+  bounce: ["끈끈이 없음","No sticky silk","粘り糸なし","没有粘丝","沒有黏絲"],
+  brokeThrough: ["뚫고 나감","Broke through","突き抜けた","冲破蛛网","衝破蛛網"],
+  torn: ["찢김","Torn","破れた","撕破了","撕破了"],
+  passed: ["그냥 감","Flew past","素通り","飞走了","飛走了"],
+  missReason: ["실이 없는 곳으로 지나갔어요.","An insect flew through a gap in the web.","糸のない所を虫が通り抜けました。","虫子从没有丝的地方飞过去了。","蟲子從沒有絲的地方飛過去了。"],
+  bounceReason: ["끈끈이실이 없어서 튕겨 나갔어요.","It bounced off where there was no sticky silk.","粘り糸がなく、虫が跳ね返りました。","那里没有粘丝，虫子弹开了。","那裡沒有黏絲，蟲子彈開了。"],
+  tornReason: ["줄을 끊고 빠져나갔어요.","It broke the line and escaped.","糸を切って逃げました。","它挣断了丝，逃走了。","它掙斷了絲，逃走了。"],
+  beetleReason: ["풍뎅이가 줄이 성긴 데를 뚫고 나갔어요.","The beetle pushed through a loose part of the web.","コガネムシが目の粗い所を突き抜けました。","金龟子冲破了蛛网稀疏的地方。","金龜子衝破了蛛網稀疏的地方。"],
+  waspReason: ["말벌이 끈끈이에 걸려서 거미줄을 찢었어요.","A wasp hit sticky silk and tore the web.","スズメバチが粘り糸に掛かり、巣を引き裂きました。","胡蜂被粘住后撕破了蛛网。","虎頭蜂被黏住後撕破了蛛網。"],
+  mothReason: ["나방이 도는 길을 가로지르는 끈끈이가 없었어요.","No sticky silk crossed the moth’s orbit.","ガの軌道を横切る粘り糸がありませんでした。","没有粘丝横穿飞蛾的轨道。","沒有黏絲橫穿飛蛾的軌道。"],
+  hub: ["가운데","Hub","中心","网心","網心"],
+  silkLeft: ["남은 실 {0}m","Silk left: {0} m","残りの糸 {0} m","剩余丝量 {0}米","剩餘絲量 {0}米"],
+  currentSilk: ["실 종류  {0}","Silk: {0}","糸の種類　{0}","丝种　{0}","絲種　{0}"],
+  cancelTest: ["정착 취소","Cancel","取り消す","取消安家","取消安家"],
+  heavyReason: ["{0} 줄이 성긴 데를 뚫고 나갔어요.","{0} pushed through a loose part of the web.","{0}が目の粗い所を突き抜けました。","{0}冲破了蛛网稀疏的地方。","{0}衝破了蛛網稀疏的地方。"],
+  resultTitle: ["놓친 벌레가 있어요","Some insects got away","逃げた虫がいます","有虫子逃走了","有蟲子逃走了"],
+  caughtTotal: ["잡은 벌레 {0}/{1}","Caught {0}/{1}","捕まえた虫 {0}/{1}","捕获虫子 {0}/{1}","捕獲蟲子 {0}/{1}"],
+  resultSilk: ["쓴 실 {0}m · 끊어진 줄 {1}개","Silk used: {0} m · Broken lines: {1}","使った糸 {0} m・切れた糸 {1}本","用丝 {0}米 · 断丝 {1}条","用絲 {0}米 · 斷絲 {1}條"],
+  repair: ["고쳐서 다시 하기","Repair and retry","直してやり直す","修好再试","修好再試"],
+  leave: ["다시 떠나기","Set off again","また旅に出る","再次出发","再次出發"],
+  goUncleared: ["못 깬 스테이지로","Find an uncleared stage","未クリアの面へ","前往未过关卡","前往未過關卡"],
+  restart: ["처음부터","Start over","初めから","重新开始","重新開始"],
+  frameLabel: ["뼈대","Frame","骨糸","骨架","骨架"],
+  stickyLabel: ["끈끈이","Sticky","粘り糸","粘丝","黏絲"],
+  rotate: ["세로로 돌려서 해주세요","Turn your device upright","縦向きにしてください","请将设备转为竖屏","請將裝置轉為竪屏"],
+  rotateReason: ["거미줄 칠 자리가 너무 좁아요.","Your web needs more room.","巣を張る場所が狭すぎます。","织网的空间太窄了。","織網的空間太窄了。"],
+  title: ["거미살이","A Spider’s Life","クモ暮らし","蜘蛛的一生","蜘蛛的一生"],
+  arrows: ["방향키","Arrows","矢印キー","方向键","方向鍵"],
+  move: ["이동","Move","移動","移动","移動"],
+  holdToSpin: ["누른 채 걸으면 실","Hold and walk to spin","押したまま歩くと糸を張る","按住并行走可拉丝","按住並行走可拉絲"],
+  sleetBroke: ["진눈깨비를 맞은 줄이 끊어졌어요. 차양 밑 마른 데에만 칠 수 있어요.","Sleet snapped the silk. Build in the dry area under the awning.","みぞれで糸が切れました。ひさしの下の乾いた所にだけ張れます。","雨夹雪打断了丝。只能在遮阳篷下干燥的地方织网。","雨夾雪打斷了絲。只能在遮陽篷下乾燥的地方織網。"],
+  castInSleet: ["날리던 실이 진눈깨비에 맞아 끊어졌어요.","Sleet snapped the line in flight.","飛ばした糸がみぞれで切れました。","放出的丝被雨夹雪打断了。","放出的絲被雨夾雪打斷了。"],
+  scold: ["폐급.","Useless.","使えないな。","真没用。","真沒用。"],
+  praise: ["잘했네.","Nice work.","やるね。","干得不错。","做得不錯。"],
+  stages: ["스테이지","Stages","ステージ","关卡","關卡"],
+  clearCount: ["깬 스테이지 {0}/{1}","Cleared {0}/{1}","クリア {0}/{1}","已通过 {0}/{1}","已通過 {0}/{1}"],
+  resetStage: ["이 스테이지 처음부터","Restart this stage","この面を初めから","重玩本关","重玩本關"],
+  recovered: ["문제가 생겨서 이 스테이지를 다시 불러왔어요.","Something went wrong. This stage has been reloaded.","問題が発生したため、この面を読み込み直しました。","出了点问题，已重新载入本关。","出了點問題，已重新載入本關。"],
+  language: ["언어","Language","言語","语言","語言"],
+  auto: ["자동","Automatic","自動","自动","自動"],
+  resume: ["돌아가기","Return to game","ゲームに戻る","返回游戏","返回遊戲"],
+  canvasDescription: ["거미살이. 거미가 되어 자리마다 튼튼한 거미줄을 치는 퍼즐 게임","A Spider’s Life. Play as a spider and spin a sturdy web in each location.","クモ暮らし。クモになって、いろいろな場所で丈夫な巣を張るパズルゲーム。","蜘蛛的一生。化身蜘蛛，在不同的地方织出牢固的网。","蜘蛛的一生。化身蜘蛛，在不同的地方織出牢固的網。"],
+  imageAlt: ["해바라기 사이 거미줄 한가운데서 춤추는 노란 거미","A yellow spider dances at the center of its web between sunflowers.","ヒマワリの間に張った巣の真ん中で踊る黄色いクモ。","一只黄蜘蛛正在向日葵之间的蛛网中央跳舞。","一隻黃蜘蛛正在向日葵之間的蛛網中央跳舞。"]
+};
+const languageTags = ['ko', 'en', 'ja', 'zh-Hans', 'zh-Hant'];
+const languageNames = ['한국어', 'English', '日本語', '简体中文', '繁體中文'];
+const languageKey = 'spider.language';
+const languageButton = document.getElementById('languageButton');
+const languageDialog = document.getElementById('languageDialog');
+const languagePicker = document.getElementById('languagePicker');
+let languageChoice = 'auto', languageIndex = 0;
+try { languageChoice = localStorage.getItem(languageKey) || 'auto'; } catch {}
+function browserLanguage(){
+  for (const tag of [...(navigator.languages || []), navigator.language || '']){
+    const [base, ...parts] = tag.toLowerCase().split(/[-_]/);
+    if (base === 'zh') return !parts.includes('hans') && parts.some(p => ['hant', 'tw', 'hk', 'mo'].includes(p)) ? 'zh-Hant' : 'zh-Hans';
+    if (languageTags.includes(base)) return base;
+  }
+  return 'ko';
+}
+function gameText(key, ...values){
+  const message = messages[key][languageIndex];
+  return values.length ? message.replace(/\{(\d+)\}/g, (_, i) => values[i]) : message;
+}
+function applyLanguage(){
+  if (!languageTags.includes(languageChoice)) languageChoice = 'auto';
+  const detected = browserLanguage(), tag = languageChoice === 'auto' ? detected : languageChoice;
+  languageIndex = languageTags.indexOf(tag);
+  document.documentElement.lang = tag;
+  document.title = gameText('title');
+  for (const node of document.querySelectorAll('[property="og:title"], [name="twitter:title"]')) node.content = document.title;
+  for (const node of document.querySelectorAll('[property="og:image:alt"], [name="twitter:image:alt"]')) node.content = gameText('imageAlt');
+  cv.setAttribute('aria-label', gameText('canvasDescription'));
+  languageButton.title = gameText('language') + ' · ' + languageNames[languageIndex];
+  languageButton.setAttribute('aria-label', languageButton.title);
+  document.getElementById('languageLabel').textContent = gameText('language');
+  document.getElementById('languageReturn').textContent = gameText('resume');
+  languagePicker.options[0].text = gameText('auto') + ' · ' + languageNames[languageTags.indexOf(detected)];
+  languagePicker.value = languageChoice;
+}
+for (const [i, tag] of languageTags.entries()){
+  const option = new Option(languageNames[i], tag);
+  option.lang = tag;
+  languagePicker.add(option);
+}
+function openLanguage(){
+  if (languageDialog.open) return;
+  dropAllInput();
+  languageDialog.showModal();
+  languagePicker.focus();
+}
+languageButton.addEventListener('click', openLanguage);
+document.getElementById('languageReturn').addEventListener('click', () => languageDialog.close());
+languageDialog.addEventListener('close', () => cv.focus({preventScroll:true}));
+languagePicker.addEventListener('change', () => {
+  languageChoice = languagePicker.value;
+  try { localStorage.setItem(languageKey, languageChoice); } catch {}
+  applyLanguage();
+});
+window.addEventListener('languagechange', applyLanguage);
+window.addEventListener('storage', e => {
+  if (e.key === languageKey || e.key === null){ languageChoice = e.newValue || 'auto'; applyLanguage(); }
+});
+applyLanguage();
+let lastLanguageX, lastLanguageY;
+function positionLanguageButton(x, y){
+  x = Math.round(x); y = Math.round(y);
+  if (x !== lastLanguageX || y !== lastLanguageY){
+    languageButton.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    lastLanguageX = x; lastLanguageY = y;
+  }
+}
+
 const ctx = cv.getContext('2d');
 const css = getComputedStyle(document.documentElement);
 const tk = n => css.getPropertyValue(n).trim();
@@ -225,6 +545,7 @@ function pointInPoly(x, y, poly){
   return inside;
 }
 function josa(word, a, b){
+  if (languageIndex !== 0) return word;
   const ch = word.charCodeAt(word.length - 1);
   if (ch >= 0xAC00 && ch <= 0xD7A3) return word + ((ch - 0xAC00) % 28 ? a : b);
   return word + b;
@@ -1190,7 +1511,7 @@ function peelUpdate(){
     }
     if (any){
       peelT[o] = clock;
-      if (phase === 'build' && !peelToast){ peelToast = true; toast('잎이 바람에 젖혀지면서 거기 건 줄이 떨어졌어요. 흔들리지 않는 데에 거세요.', 4); }
+      if (phase === 'build' && !peelToast){ peelToast = true; toast(() => gameText("leafPeeled"), 4); }
     }
   }
 }
@@ -1782,8 +2103,8 @@ function wayOut(P, d){
 const STAGES = [
   {
     // the first lesson: the frame is already up, so all there is to do is wind sticky silk round it, through the circles
-    id: 'tut-sticky', season: 0, tut: true, noCast: true, needBridge: false, name: '끈끈이 감기', wind: [58, -5], budget: 2000, destroyer: 'ball',
-    intro: '거미줄 뼈대는 이미 쳐져 있어요. 이제 벌레가 달라붙는 끈끈이실을 감을 차례예요.',
+    id: 'tut-sticky', season: 0, tut: true, noCast: true, needBridge: false, get name(){ return gameText("stickyLesson"); }, wind: [58, -5], budget: 2000, destroyer: 'ball',
+    get intro(){ return gameText("stickyIntro"); },
     bugs: [{type: 'fly', at: [199, 522], delay: 0.5}, {type: 'fly', at: [355, 522], delay: 1.8}],
     build(){
       const g = GROUND;
@@ -1806,8 +2127,8 @@ const STAGES = [
   },
   {
     // the second lesson: a line across and a line down are up; lay the spokes from where they meet, then the sticky silk
-    id: 'tut-spokes', season: 0, tut: true, noCast: true, needBridge: false, name: '살 치기', wind: [58, -5], budget: 4000, destroyer: 'hand',
-    intro: '건너가는 줄과 내려온 줄은 쳐져 있어요. 이번에는 둘이 만나는 가운데에서 세로줄(살)을 쳐요.',
+    id: 'tut-spokes', season: 0, tut: true, noCast: true, needBridge: false, get name(){ return gameText("spokeLesson"); }, wind: [58, -5], budget: 4000, destroyer: 'hand',
+    get intro(){ return gameText("spokeIntro"); },
     bugs: [{type: 'fly', at: [214, 470], delay: 0.5}, {type: 'fly', at: [330, 474], delay: 1.8}],
     build(){
       const g = GROUND;
@@ -1829,14 +2150,14 @@ const STAGES = [
   },
   {
     // the third lesson: nothing is up yet. cast a line across on the wind, go out along it, drop, then spokes and sticky silk
-    id: 'tut-cast', season: 0, tut: true, name: '실 날리기', wind: [72, -5], budget: 8000, destroyer: 'umbrella',
-    intro: '이번에는 처음부터 다 쳐요. 먼저 바람에 실을 날려서 건너편 해바라기에 걸어요.',
-    castHint(){ return `해바라기 줄기를 타고 벌레 동그라미보다 높이 올라간 다음, ${obj('cast')} 누르고 있어요. 실이 바람을 타고 날아가요.`; },
+    id: 'tut-cast', season: 0, tut: true, get name(){ return gameText("castLesson"); }, wind: [72, -5], budget: 8000, destroyer: 'umbrella',
+    get intro(){ return gameText("castIntro"); },
+    castHint(){ return gameText("castSunflower", obj('cast')); },
     early(){
       // the line across went in under the circles: a line dropped from it cannot reach them
       const br = CHAINS.find(c => !c.dead && c.how === 'cast'); if (!br || stats.drops > 0) return '';
       let low = 0; for (const n of br.nodes) if (!DEAD[n] && X[n] > 180 && X[n] < 360) low = Math.max(low, Y[n]);
-      return low > 420 ? `건너간 줄이 동그라미들보다 낮아요. ${obj('undo')} 누르고, 더 높이 올라가서 다시 날려 보세요.` : '';
+      return low > 420 ? gameText("bridgeTooLow", obj('undo')) : '';
     },
     bugs: [{type: 'fly', at: [226, 448], delay: 0.5}, {type: 'fly', at: [318, 462], delay: 1.8}],
     build(){
@@ -1853,7 +2174,7 @@ const STAGES = [
     }
   },
   {
-    id: 'cosmos', season: 0, tut: true, name: '가운데 옮기기', wind: [74, -5], budget: 9000, destroyer: 'strap', intro: '이번에는 벌레 자리가 건너가는 줄보다 한참 아래예요. 뼈대실이 가장 많이 모인 곳이 노란 가운데가 돼요. 벌레들 사이에서 새로 줄을 모아 가운데를 옮겨 봐요.',
+    id: 'cosmos', season: 0, tut: true, get name(){ return gameText("moveHub"); }, wind: [74, -5], budget: 9000, destroyer: 'strap', get intro(){ return gameText("moveHubIntro"); },
     bugs: [{type: 'fly', at: [236, 470], delay: 0.5}, {type: 'fly', at: [322, 500], delay: 2.4}],
     build(){
       const g = GROUND;
@@ -1871,18 +2192,18 @@ const STAGES = [
   },
   {
     // two flies come round the top of a pepper stake, at one distance from it: the top of a stake can be the centre of a web
-    id: 'stake', season: 1, noCast: true, needBridge: false, name: '지지대 꼭대기', wind: [60, -5], budget: 2400, destroyer: 'glove',
-    intro: '파리 둘이 고추 지지대 둘레로 와요. 지지대 꼭대기도 거미줄의 가운데가 될 수 있어요.',
+    id: 'stake', season: 1, noCast: true, needBridge: false, get name(){ return gameText("stakeTop"); }, wind: [60, -5], budget: 2400, destroyer: 'glove',
+    get intro(){ return gameText("stakeIntro"); },
     clue(){
       const tip = stageInfo.tip, hubTop = hubNode === tip;
-      if (mode === 'sticky') return hubTop && stats.sticky === 0 ? `살을 따라 바깥으로 나가다가, 점선이 두 동그라미를 한꺼번에 지날 때 ${obj('lay')} 누르세요.` : '';
+      if (mode === 'sticky') return hubTop && stats.sticky === 0 ? gameText("twoCircles", obj('lay')) : '';
       if (hubTop) return '';
-      if (sp.lay && sp.lay.start === tip) return '줄이 동그라미 위를 지나가게 해서, 옥수수대나 말뚝이나 땅에 닿은 데서 손을 떼세요.';
+      if (sp.lay && sp.lay.start === tip) return gameText("tieAtCorn");
       const n = CHAINS.filter(c => !c.dead && c.type === 'drag' && (c.nodes[0] === tip || c.nodes[c.nodes.length - 1] === tip)).length;
-      if (sp.lay && n > 0) return `이 줄은 꼭대기가 아닌 데서 시작했어요. 꼭대기 끝에 서서 시작해야 꼭대기에 줄이 모여요. ${obj('undo')} 누르면 취소돼요.`;
-      if (n > 0) return `꼭대기에서 동그라미마다 줄을 하나씩 쳐요. 꼭대기에 줄이 세 개 모이면 꼭대기가 '가운데'가 돼요. (지금 ${n}개)`;
-      if (sp.state === 'walk' && tipNode() === tip) return `여기서 ${obj('lay')} 누른 채 걸어가면 줄이 꼭대기에서 나와요.`;
-      return '지지대 꼭대기는 두 동그라미에서 거리가 똑같아요. 꼭대기 끝까지 올라가 보세요.';
+      if (sp.lay && n > 0) return gameText("stakeStartWrong", obj('undo'));
+      if (n > 0) return gameText("stakeHubCount", n);
+      if (sp.state === 'walk' && tipNode() === tip) return gameText("startAtStake", obj('lay'));
+      return gameText("equalStake");
     },
     bugs: [{type: 'fly', at: [189, 476], delay: 0.5}, {type: 'fly', at: [344, 462], delay: 1.7}],
     build(){
@@ -1897,8 +2218,8 @@ const STAGES = [
     }
   },
   {
-    id: 'sign', season: 1, name: '표지판과 나뭇가지', wind: [-78, -5], budget: 8000, destroyer: 'hand', intro: '하루살이 셋과 벌 하나가 와요. 동그라미마다 끈끈이 줄이 지나가야 해요.',
-    castHint: '바람이 반대로 불어요. 높은 데서 날려야 건너편에 닿아요.',
+    id: 'sign', season: 1, get name(){ return gameText("flowerSign"); }, wind: [-78, -5], budget: 8000, destroyer: 'hand', get intro(){ return gameText("signIntro"); },
+    get castHint(){ return gameText("reverseWind"); },
     bugs: [{type: 'gnat', at: [256, 346], delay: 0.5}, {type: 'gnat', at: [336, 352], delay: 1.6}, {type: 'gnat', at: [270, 412], delay: 2.7}, {type: 'bee', at: [330, 404], delay: 4.0}],
     build(){
       const g = GROUND;
@@ -1929,8 +2250,8 @@ const STAGES = [
         makeLayer(1, [{pts: rect(sg.cx - sg.w / 2, sg.cy - sg.h / 2, sg.cx + sg.w / 2, sg.cy + sg.h / 2), o: BR.sign, seed: 61, fill: true, closed: true}, {pts: rect(sg.cx - sg.w / 2 + 5, sg.cy - sg.h / 2 + 5, sg.cx + sg.w / 2 - 5, sg.cy + sg.h / 2 - 5), o: BR.leaf, seed: 62, closed: true}], () => {
           ctx.fillStyle = COL.graphite; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.font = `500 15px ${FONT}`;
-          ctx.fillText('화단에', sg.cx, sg.cy - 10);
-          ctx.fillText('들어가지 마세요', sg.cx, sg.cy + 11);
+          ctx.fillText(gameText("signTop"), sg.cx, sg.cy - 10, sg.w - 16);
+          ctx.fillText(gameText("signBottom"), sg.cx, sg.cy + 11, sg.w - 16);
         }),
         makeLayer(-1, groundItems(g))
       ];
@@ -1939,21 +2260,21 @@ const STAGES = [
   },
   {
     // three flies at the same distance from the top of the stake: one ring through all three is all the silk allows
-    id: 'clothesline', season: 2, noCast: true, name: '빨랫줄 아래', wind: [62, -5], budget: 1150, destroyer: 'umbrella', needBridge: false,
-    intro: '파리 셋이 와요. 실이 빠듯해서 끈끈이는 한 바퀴밖에 못 감아요.',
+    id: 'clothesline', season: 2, noCast: true, get name(){ return gameText("underLaundry"); }, wind: [62, -5], budget: 1150, destroyer: 'umbrella', needBridge: false,
+    get intro(){ return gameText("laundryIntro"); },
     clue(){
       // step by step, plainer once it has gone wrong: where the centre has to be, how to fasten at the top of the stake, how many lines make it the centre
       const tip = stageInfo.tip, hubTop = hubNode === tip;
       if (mode === 'sticky'){
-        if (hubTop) return stats.sticky === 0 ? '살을 따라 바깥으로 나가다가, 점선이 세 동그라미를 한꺼번에 지날 때 실을 누르세요.' : '';
-        return stageLate() ? '실이 모자라요. 고추 지지대 꼭대기가 세 동그라미에서 거리가 똑같아요. 꼭대기를 가운데로 삼아 보세요.' : '';
+        if (hubTop) return stats.sticky === 0 ? gameText("laundryRing") : '';
+        return stageLate() ? gameText("laundrySilk") : '';
       }
       if (hubTop) return '';
       const n = CHAINS.filter(c => !c.dead && c.type === 'drag' && (c.nodes[0] === tip || c.nodes[c.nodes.length - 1] === tip)).length;
-      if (n > 0) return `꼭대기에서 파리마다 줄을 하나씩 쳐요. 세 번째 줄을 치면 꼭대기가 '가운데'가 돼요.`;
-      if (sp.state === 'walk' && tipNode() === tip) return `여기서 ${obj('lay')} 누른 채 걸어가면 줄이 꼭대기에서 나와요. 줄이 파리 동그라미를 지날 때 손을 떼세요.`;
-      if (stageLate()) return '고추 지지대 꼭대기가 세 동그라미에서 거리가 똑같아요. 꼭대기 끝까지 올라가 보세요.';
-      return '세 동그라미에서 거리가 똑같은 곳을 가운데로 삼으면, 한 바퀴로 셋을 다 지나가요.';
+      if (n > 0) return gameText("laundryHub");
+      if (sp.state === 'walk' && tipNode() === tip) return gameText("laundryAnchor", obj('lay'));
+      if (stageLate()) return gameText("climbStake");
+      return gameText("oneRing");
     },
     bugs: [{type: 'fly', at: [179, 535], delay: 0.5}, {type: 'fly', at: [252, 455], delay: 1.7}, {type: 'fly', at: [357, 503], delay: 2.9}],
     build(){
@@ -1984,11 +2305,11 @@ const STAGES = [
   {
     // the bugs come into the corner between a wall and the flowerbed curb: the wall and the curb are already a frame,
     // a small web in the corner is all the silk allows
-    id: 'wall', season: 3, noCast: true, name: '담벼락 구석', wind: [-70, -5], budget: 760, destroyer: 'broom', dz: {x: 420, y: 622}, needBridge: false,
-    intro: '담벼락 구석으로 벌레가 와요. 실이 아주 조금밖에 없어요.',
+    id: 'wall', season: 3, noCast: true, get name(){ return gameText("wallCorner"); }, wind: [-70, -5], budget: 760, destroyer: 'broom', dz: {x: 420, y: 622}, needBridge: false,
+    get intro(){ return gameText("wallIntro"); },
     clue(){
-      if (stageLate() && uncovered() > 0) return '구석을 가로지르는 줄을 하나 치고, 그 줄 위 한 점에서 벽과 턱으로 줄을 두세 개 더 치면 거기가 가운데가 돼요. 작게 쳐야 실이 남아요.';
-      if (stats.lays === 0) return '벽과 화단 턱도 줄을 거는 틀이 돼요.';
+      if (stageLate() && uncovered() > 0) return gameText("wallHub");
+      if (stats.lays === 0) return gameText("wallAnchor");
       return '';
     },
     bugs: [{type: 'fly', at: [400, 552], delay: 0.5}, {type: 'fly', at: [390, 594], delay: 1.6}, {type: 'fly', at: [348, 604], delay: 2.7}],
@@ -2016,10 +2337,10 @@ const STAGES = [
   {
     // a wasp comes through on its way; the flies are below its way. a web whose rings go round past the centre crosses the way;
     // a half web hanging under a low line keeps clear of it
-    id: 'wasp', season: 3, name: '말벌 다니는 길', wind: [-72, -5], budget: 4000, destroyer: 'trash', dz: {x: 441 - 118, y: GROUND - 118}, needBridge: true,
-    intro: '말벌이 빨간 점선을 따라 지나가요. 말벌이 끈끈이에 닿으면 거미줄을 다 찢어요.',
-    castHint: '바람이 전봇대에서 왼쪽으로 불어요. 날리는 높이에 따라 걸리는 데가 달라요.',
-    clue(){ return stageLate() && stats.bridges > 0 && mode === 'drag' ? '말벌 길보다 낮게 줄을 걸고 그 아래에만 치면, 끈끈이가 말벌 길에 닿지 않아요.' : ''; },
+    id: 'wasp', season: 3, get name(){ return gameText("waspLane"); }, wind: [-72, -5], budget: 4000, destroyer: 'trash', dz: {x: 441 - 118, y: GROUND - 118}, needBridge: true,
+    get intro(){ return gameText("waspIntro"); },
+    get castHint(){ return gameText("poleWind"); },
+    clue(){ return stageLate() && stats.bridges > 0 && mode === 'drag' ? gameText("belowWasps") : ''; },
     bugs: [{type: 'fly', at: [365, 613], delay: 0.5}, {type: 'fly', at: [319, 652], delay: 1.5}, {type: 'wasp', path: wayOut([[575, 526], [-40, 552]]), label: 372, delay: 2.2}, {type: 'fly', at: [245, 628], delay: 2.9}],
     build(){
       const g = GROUND, px = 452, pw = 22;
@@ -2043,18 +2364,18 @@ const STAGES = [
   {
     // after the rain a drop falls every second or so from one spot on the edge of the roof, and a thread across its way is cut there.
     // there are flies on both sides of it: one web each side, the centre moved over from the first to the second
-    id: 'eaves', season: 4, noCast: true, needBridge: false, name: '처마 밑', wind: [50, -5], budget: 5000, destroyer: 'pack',
-    intro: '비가 그친 처마 밑이에요. 물방울이 떨어지는 데를 건너가는 실은 바로 끊어져요.',
+    id: 'eaves', season: 4, noCast: true, needBridge: false, get name(){ return gameText("eaves"); }, wind: [50, -5], budget: 5000, destroyer: 'pack',
+    get intro(){ return gameText("eavesIntro"); },
     clue(){
       const D = stageInfo.drips[0].x, side = x => x < D ? 0 : 1, open = [0, 0];
       for (const d of stage.bugs) if (d.at && stickyNear(d.at[0], d.at[1], catchR(BUGT[d.type])) === null) open[side(d.at[0])]++;
       if (mode === 'drag' && hubNode >= 0 && !sp.lay){
         const J = junctionNear();
-        if (J >= 0 && J !== hubNode){ const d = frameDeg(J), Hd = frameDeg(hubNode); if (d < Hd) return `여기에 줄이 ${d}개 모였어요. '가운데'에는 ${Hd}개가 모여 있어요. 여기도 ${Hd}개가 되면 '가운데'가 이리로 옮겨와요.`; }
+        if (J >= 0 && J !== hubNode){ const d = frameDeg(J), Hd = frameDeg(hubNode); if (d < Hd) return gameText("moveHubCount", d, Hd, Hd); }
       }
       const hs = hubNode >= 0 ? side(X[hubNode]) : -1;
-      if (hs >= 0 && stats.sticky > 0 && open[hs] === 0 && open[1 - hs] > 0) return '이쪽은 다 감았어요. 물방울 떨어지는 데 건너편에도 거미줄을 따로 쳐요.';
-      if (stageLate() && open[0] + open[1] > 0) return "물방울 떨어지는 데 양쪽에 거미줄을 하나씩 쳐요. 한쪽을 다 감은 다음, 지금 '가운데'에 모인 만큼 건너편에도 뼈대실을 모으면 가운데가 옮겨가요.";
+      if (hs >= 0 && stats.sticky > 0 && open[hs] === 0 && open[1 - hs] > 0) return gameText("crossDrips");
+      if (stageLate() && open[0] + open[1] > 0) return gameText("twoWebs");
       return '';
     },
     bugs: [{type: 'fly', at: [113, 466], delay: 0.5}, {type: 'fly', at: [176, 534], delay: 1.4}, {type: 'fly', at: [365, 504], delay: 2.3}, {type: 'fly', at: [420, 418], delay: 3.2}],
@@ -2082,12 +2403,12 @@ const STAGES = [
   },
   {
     // a chafer comes: heavy, it tears through where the spokes are far apart. there is silk to make the web thick in one place, not everywhere
-    id: 'persimmon', season: 4, name: '감나무 아래', wind: [66, -5], budget: 6200, destroyer: 'pole', dz: {x: VW + 260, y: GROUND + 260, a0: -2.85, a1: -2.13}, needBridge: true,
-    intro: '풍뎅이가 와요. 무거워서, 줄이 성긴 데는 뚫고 나가요.',
+    id: 'persimmon', season: 4, get name(){ return gameText("persimmon"); }, wind: [66, -5], budget: 6200, destroyer: 'pole', dz: {x: VW + 260, y: GROUND + 260, a0: -2.85, a1: -2.13}, needBridge: true,
+    get intro(){ return gameText("beetleIntro"); },
     clue(){
       return heavyClue();
     },
-    castHint: '바람이 울타리 쪽으로 불어요. 울타리 기둥 높이에서 날려 보세요.',
+    get castHint(){ return gameText("fenceWind"); },
     bugs: [{type: 'fly', at: [222, 518], delay: 0.5}, {type: 'fly', at: [352, 548], delay: 1.6}, {type: 'beetle', at: [300, 676], delay: 2.8}],
     build(){
       const g = GROUND, tx1 = 74;
@@ -2114,27 +2435,27 @@ const STAGES = [
     // six gnats round a fleabane by a bus stop: three on a small round and three on a big one, both about the tip of the stalk.
     // with the tip as the centre two rings go through all six; any other centre takes more rings than there is silk for
     // the silk is enough for a web centred on the tip with a line over each circle and two rings, not for three rings round any other centre
-    id: 'busstop', season: 4, name: '버스 정류장', wind: [-70, -5], budget: 2400, destroyer: 'bus', needBridge: false,
-    intro: '하루살이 여섯 마리가 개망초 둘레로 와요. 실이 빠듯해서 끈끈이는 두 바퀴밖에 못 감아요.',
+    id: 'busstop', season: 4, get name(){ return gameText("busStop"); }, wind: [-70, -5], budget: 2400, destroyer: 'bus', needBridge: false,
+    get intro(){ return gameText("daisyIntro"); },
     early(){
       // centred on the tip, before the sticky silk: which circles no line from the tip goes over yet
       const tip = stageInfo.tip;
       if (mode !== 'drag' || hubNode !== tip || stats.sticky > 0) return '';
       const open = stage.bugs.length - stage.bugs.filter(d => tipLines(tip).some(c => chainOver(c, d.at[0], d.at[1], catchR(BUGT[d.type])))).length;
-      return open > 0 ? `아직 줄이 안 지나간 동그라미가 ${open}개 있어요. 꼭대기에서 그 동그라미 위로도 줄을 쳐요.` : '';
+      return open > 0 ? gameText("unreachedCircles", open) : '';
     },
     clue(){
       // as on the stake: the centre at the very tip, built up line by line, one line over each circle, then two rings
-      const tip = stageInfo.tip, hubTop = hubNode === tip, far = "여섯 마리 모두 개망초 꼭대기에서 거리가 둘 중 하나예요. 꼭대기를 '가운데'로 삼으면 두 바퀴로 다 지나가요.";
+      const tip = stageInfo.tip, hubTop = hubNode === tip, far = gameText("twoRadii");
       if (mode === 'sticky') return hubTop ? '' : (stageLate() ? far : '');
       if (hubTop) return '';
       const n = tipLines(tip).length;
-      if (sp.lay && n > 0 && sp.lay.start !== tip) return `이 줄은 꼭대기가 아닌 데서 시작했어요. 꼭대기 끝에 서서 시작해야 꼭대기에 줄이 모여요. ${obj('undo')} 누르면 취소돼요.`;
+      if (sp.lay && n > 0 && sp.lay.start !== tip) return gameText("stakeStartWrong", obj('undo'));
       // a centre made somewhere else first: the tip takes it over once more lines meet there than there
       const need = hubNode >= 0 ? frameDeg(hubNode) + 1 : 3;
-      if (n > 0) return `꼭대기에서 동그라미마다 줄을 하나씩 쳐요. 꼭대기에 줄이 ${['세', '네', '다섯', '여섯', '일곱', '여덟'][need - 3] || need} 개 모이면 꼭대기가 '가운데'가 돼요. (지금 ${n}개)`;
+      if (n > 0) return gameText("flowerHubCount", [gameText("three"), gameText("four"), gameText("five"), gameText("six"), gameText("seven"), gameText("eight")][need - 3] || need, n);
       if (!stageLate()) return '';
-      if (sp.state === 'walk' && tipNode() === tip) return `여기서 ${obj('lay')} 누른 채 걸어가면 줄이 꼭대기에서 나와요.`;
+      if (sp.state === 'walk' && tipNode() === tip) return gameText("startAtStake", obj('lay'));
       return far;
     },
     bugs: [{type: 'gnat', at: [292, 450], delay: 0.5}, {type: 'gnat', at: [256, 520], delay: 0.9}, {type: 'gnat', at: [366, 447], delay: 1.3},
@@ -2162,13 +2483,13 @@ const STAGES = [
   {
     // a wide puddle after the rain, gnats low over it. a line dropped over the water has nothing to land on and just hangs:
     // a second line low across the water first, and the web is hung from that
-    id: 'puddle', season: 5, name: '물웅덩이', wind: [68, -5], budget: 7000, destroyer: 'splash', needBridge: true,
-    intro: '비 온 뒤 길가에 큰 물웅덩이가 생겼어요. 하루살이들이 물 바로 위에 떠 있어요.',
-    castHint: '바람이 반사경 쪽으로 불어요. 억새를 타고 올라가서 날려 보세요.',
+    id: 'puddle', season: 5, get name(){ return gameText("puddle"); }, wind: [68, -5], budget: 7000, destroyer: 'splash', needBridge: true,
+    get intro(){ return gameText("puddleIntro"); },
+    get castHint(){ return gameText("mirrorWind"); },
     castRest: 0.99,   // the web hangs from these two lines alone: drawn taut, so it keeps still enough to aim at
     clue(){
-      if (stageInfo.wet && stats.drops === 0) return '물 위에는 내려앉을 데가 없어요. 물 위로 낮게 건너가는 줄을 하나 더 걸어 두면, 그 줄에 내려앉을 수 있어요.';
-      if (stageLate() && stats.drops === 0 && uncovered() > 0) return "물 위로 낮게 줄을 하나 더 건너 걸어요. 거기에 내려앉거나 거기서 줄을 쳐서 '가운데'를 하루살이들 사이로 옮겨요.";
+      if (stageInfo.wet && stats.drops === 0) return gameText("waterLanding");
+      if (stageLate() && stats.drops === 0 && uncovered() > 0) return gameText("puddleHub");
       return '';
     },
     bugs: [{type: 'gnat', at: [256, 684], delay: 0.5}, {type: 'gnat', at: [300, 662], delay: 1.5}, {type: 'gnat', at: [344, 686], delay: 2.5}],
@@ -2187,11 +2508,11 @@ const STAGES = [
   },
   {
     // big taro leaves swing right over in the gusts, and a line fastened to a leaf comes off. the stalks and the ground stay put
-    id: 'taro', season: 5, name: '흔들리는 토란잎', wind: [62, -5], budget: 6500, destroyer: 'leaf', needBridge: true,
-    intro: '저녁 바람이 세요. 토란잎은 바람이 불 때마다 크게 젖혀져요.',
+    id: 'taro', season: 5, get name(){ return gameText("taro"); }, wind: [62, -5], budget: 6500, destroyer: 'leaf', needBridge: true,
+    get intro(){ return gameText("taroIntro"); },
     clue(){
-      if (peelToast && onSwaying() > 0) return '아직 잎에 걸린 줄이 있어요. 바람이 세게 불면 떨어져요.';
-      if (peelToast && !CHAINS.some(c => !c.dead && c.how === 'cast' && !c.snapped)) return '잎 바로 아래, 줄기 중간쯤에서 날리면 건너편 줄기에 걸려요.';
+      if (peelToast && onSwaying() > 0) return gameText("looseLeaf");
+      if (peelToast && !CHAINS.some(c => !c.dead && c.how === 'cast' && !c.snapped)) return gameText("taroCast");
       return '';
     },
     bugs: [{type: 'fly', at: [222, 486], delay: 0.5}, {type: 'fly', at: [318, 500], delay: 1.6}, {type: 'fly', at: [272, 590], delay: 2.7}],
@@ -2221,13 +2542,13 @@ const STAGES = [
   {
     // moths go round the lamp, and a wasp's way runs right through their round. the round comes down low under the lamp:
     // the one ring through the two flies reaches it there, under the wasp's way, if the centre is put at just the right height
-    id: 'lamp', season: 5, name: '가로등 밑', wind: [-64, -5], budget: 2600, destroyer: 'flyer', dz: {x: 66, y0: 380, y1: 620}, needBridge: false,
-    intro: '가로등에 불이 들어왔어요. 나방이 불빛 둘레를 빙빙 돌아요. 끈끈이가 나방 길을 한 군데만 가로질러도 붙어요.',
+    id: 'lamp', season: 5, get name(){ return gameText("streetlight"); }, wind: [-64, -5], budget: 2600, destroyer: 'flyer', dz: {x: 66, y0: 380, y1: 620}, needBridge: false,
+    get intro(){ return gameText("mothIntro"); },
     clue(){
       const mi = stage.bugs.findIndex(d => BUGT[d.type].orbit);
       if (mi < 0 || orbitHot[mi]) return '';
-      if (stats.sticky > 0 && uncovered() > 0) return '나방 길의 아래쪽 끝은 말벌 길보다 낮아요. 파리 둘을 지나는 바퀴가 거기까지 닿게, 가운데를 조금 위로 옮겨 보세요.';
-      if (stageLate()) return '파리 둘을 지나는 한 바퀴가 나방 길 아래쪽 끝도 지나가게 하면, 말벌 길에는 닿지 않아요.';
+      if (stats.sticky > 0 && uncovered() > 0) return gameText("mothHub");
+      if (stageLate()) return gameText("safeMothRing");
       return '';
     },
     bugs: [{type: 'fly', at: [164, 412], delay: 0.5}, {type: 'moth', ...mothWay([224, 286], 80, 48, 2, [330, 90], [-70, 80]), delay: 0.9},
@@ -2250,22 +2571,22 @@ const STAGES = [
     // two wasps go to and fro by a rubbish bin, one above the flies and one below; sticky silk may touch neither way.
     // the flies sit in an arch over the knob on the bin's lid: a full web round a centre among them reaches one way or the other,
     // but with the knob as the centre and lines only upward from it, one half ring goes through all three
-    id: 'bin', season: 6, noCast: true, needBridge: false, name: '쓰레기통 옆', wind: [-60, -5], budget: 5000, destroyer: 'net',
-    intro: '말벌 두 마리가 쓰레기통 둘레를 오가요. 파리 위로도 아래로도 말벌 길이 지나가요.',
+    id: 'bin', season: 6, noCast: true, needBridge: false, get name(){ return gameText("bin"); }, wind: [-60, -5], budget: 5000, destroyer: 'net',
+    get intro(){ return gameText("binIntro"); },
     clue(){
       const knob = stageInfo.tip;
       if (hubNode === knob){
         const down = collectArms(knob).some(A => Math.sin(A.ang) > 0.25);
-        if (down) return `꼭지에서 아래로 내려간 줄이 있으면 바퀴가 아래쪽까지 돌아서 말벌 길에 걸려요. ${obj('undo', '으로', '로')} 빼 보세요.`;
-        return mode === 'sticky' && stats.sticky === 0 ? `점선이 세 동그라미를 한꺼번에 지날 때 ${obj('lay')} 누르세요.` : '';
+        if (down) return gameText("removeLowerSpoke", obj('undo', '으로', '로'));
+        return mode === 'sticky' && stats.sticky === 0 ? gameText("threeCircles", obj('lay')) : '';
       }
-      if (sp.lay && sp.lay.start === knob) return '줄이 동그라미 위를 지나가게 해서, 가로등이나 은행나무에 닿은 데서 손을 떼세요.';
+      if (sp.lay && sp.lay.start === knob) return gameText("tieAtLamp");
       const n = CHAINS.filter(c => !c.dead && c.type === 'drag' && (c.nodes[0] === knob || c.nodes[c.nodes.length - 1] === knob)).length;
-      if (sp.lay && n > 0) return `이 줄은 꼭지가 아닌 데서 시작했어요. 꼭지 끝에 서서 시작해야 꼭지에 줄이 모여요. ${obj('undo')} 누르면 취소돼요.`;
-      if (n > 0) return `꼭지에서 동그라미마다 줄을 하나씩, 위쪽으로만 쳐요. 꼭지에 줄이 세 개 모이면 꼭지가 '가운데'가 돼요. (지금 ${n}개)`;
+      if (sp.lay && n > 0) return gameText("knobStartWrong", obj('undo'));
+      if (n > 0) return gameText("knobHubCount", n);
       if (!stageLate()) return '';
-      if (sp.state === 'walk' && tipNode() === knob) return `여기서 ${obj('lay')} 누른 채 걸어가면 줄이 꼭지에서 나와요.`;
-      return '쓰레기통 뚜껑 꼭지가 세 동그라미에서 거리가 똑같아요. 꼭지를 가운데로 삼고 줄을 위쪽으로만 치면, 바퀴가 위쪽 반만 감겨요.';
+      if (sp.state === 'walk' && tipNode() === knob) return gameText("startAtKnob", obj('lay'));
+      return gameText("halfRing");
     },
     bugs: [{type: 'fly', at: [206, 556], delay: 0.5}, {type: 'wasp', path: wayOut([[580, 446], [-40, 466]]), label: 420, delay: 1.0}, {type: 'fly', at: [270, 516], delay: 1.6},
       {type: 'wasp', path: wayOut([[-40, 618], [580, 602]]), label: 120, delay: 2.2}, {type: 'fly', at: [334, 556], delay: 2.8}],
@@ -2298,12 +2619,12 @@ const STAGES = [
   {
     // birds come for the last persimmons; a twig dips under a bird and anything fastened to it comes off.
     // the bough, the bare twigs and the wall stay put
-    id: 'kkachibap', season: 6, name: '까치밥', wind: [-62, -5], budget: 4200, destroyer: 'ladder', needBridge: false,
-    intro: '감나무에 까치밥이 몇 개 남았어요. 새들이 감을 먹으러 와요.',
+    id: 'kkachibap', season: 6, get name(){ return gameText("fruitForBirds"); }, wind: [-62, -5], budget: 4200, destroyer: 'ladder', needBridge: false,
+    get intro(){ return gameText("fruitIntro"); },
     clue(){
       const n = linesOnDips();
-      if (n > 0 && birdToast) return `감 달린 가지에 걸린 줄이 아직 ${n}개 있어요. 새가 앉으면 떨어져요.`;
-      if (stageLate() && uncovered() > 0) return '새는 감이 달린 가지에만 앉아요. 큰 가지나 감 없는 잔가지, 담에 걸어 보세요.';
+      if (n > 0 && birdToast) return gameText("fruitLines", n);
+      if (stageLate() && uncovered() > 0) return gameText("fruitAnchors");
       return '';
     },
     bugs: [{type: 'fly', at: [300, 372], delay: 0.5}, {type: 'gnat', at: [236, 402], delay: 1.5}, {type: 'fly', at: [372, 404], delay: 2.4}],
@@ -2331,11 +2652,11 @@ const STAGES = [
   {
     // the first frost. a corner of a fence: a wasp still comes by over it, a grasshopper heavy enough to tear through lands in the corner,
     // and there is little silk. a small web in the corner, its centre right by the grasshopper, keeps under the wasp's way
-    id: 'frost', season: 7, noCast: true, name: '첫서리', wind: [-60, -5], budget: 800, destroyer: 'strap', needBridge: false,
-    intro: '첫서리가 내렸어요. 말벌도, 무거운 메뚜기도 와요. 실은 조금밖에 없어요.',
+    id: 'frost', season: 7, noCast: true, get name(){ return gameText("firstFrost"); }, wind: [-60, -5], budget: 800, destroyer: 'strap', needBridge: false,
+    get intro(){ return gameText("frostIntro"); },
     clue(){
       const h = heavyClue(); if (h) return h;
-      if (stageLate() && uncovered() > 0) return '울타리 기둥과 가로대가 만나는 구석에 작게 치고, 가운데를 메뚜기 바로 옆에 두세요.';
+      if (stageLate() && uncovered() > 0) return gameText("frostHub");
       return '';
     },
     bugs: [{type: 'fly', at: [326, 628], delay: 0.5}, {type: 'wasp', path: wayOut([[580, 468], [-40, 490]]), label: 150, delay: 1.3}, {type: 'fly', at: [412, 544], delay: 2.0}, {type: 'hopper', at: [392, 608], delay: 2.9}],
@@ -2382,10 +2703,10 @@ const STAGES = [
   {
     // sleet slants in under a shop's awning on the wind. a thread out in it is soaked through and parts in a moment, so the web has to fit
     // in the dry wedge under the canvas, which narrows toward the ground. a red stool out in the sleet looks like a good place to fasten to
-    id: 'sleet', season: 8, noCast: true, needBridge: false, name: '진눈깨비', wind: [-70, -5], budget: 3600, destroyer: 'shove',
-    intro: '진눈깨비가 비스듬히 들이쳐요. 젖는 데로 지나가는 실은 금방 끊어져요. 차양 밑 마른 데에만 쳐요.',
+    id: 'sleet', season: 8, noCast: true, needBridge: false, get name(){ return gameText("sleet"); }, wind: [-70, -5], budget: 3600, destroyer: 'shove',
+    get intro(){ return gameText("sleetIntro"); },
     clue(){
-      if (stageLate() && uncovered() > 0) return '마른 데는 아래로 갈수록 좁아져요. 가운데를 차양 쪽으로 올리고, 살은 벽과 차양, 접이식 팔에 걸어요.';
+      if (stageLate() && uncovered() > 0) return gameText("sleetHub");
       return '';
     },
     bugs: [{type: 'fly', at: [212, 362], delay: 0.5}, {type: 'midge', at: [282, 410], delay: 1.3}, {type: 'fly', at: [180, 500], delay: 2.1}, {type: 'midge', at: [246, 476], delay: 2.9}],
@@ -2428,10 +2749,10 @@ const STAGES = [
   {
     // an umbrella someone threw out, left open by a wall with most of its cloth torn off: its ribs are spokes already, so all there is to do
     // is wind rings round them. but on one side the ribs are bent short, and the rings stop there until frame lines are put in for them
-    id: 'umbrella', season: 9, noCast: true, needBridge: false, name: '버려진 우산', wind: [60, -5], budget: 3400, destroyer: 'tongs',
-    intro: '누가 버리고 간 우산이에요. 우산살이 거미줄 살 노릇을 해요. 그런데 한쪽 살이 부러져 있어요.',
+    id: 'umbrella', season: 9, noCast: true, needBridge: false, get name(){ return gameText("lostUmbrella"); }, wind: [60, -5], budget: 3400, destroyer: 'tongs',
+    get intro(){ return gameText("umbrellaIntro"); },
     clue(){
-      if (stats.sticky > 0 && uncovered() > 0) return '부러진 우산살에서 끈끈이가 멈춰요. 우산 가운데에서 부러진 살과 같은 방향으로 뼈대실을 쳐서, 살을 대걸레 자루나 종이 상자까지 길게 이어 주세요.';
+      if (stats.sticky > 0 && uncovered() > 0) return gameText("extendRib");
       return '';
     },
     bugs: [{type: 'fly', at: [338, 466], delay: 0.5}, {type: 'gnat', at: [142, 522], delay: 1.2}, {type: 'fly', at: [352, 612], delay: 1.9}, {type: 'gnat', at: [180, 640], delay: 2.6}],
@@ -2465,10 +2786,10 @@ const STAGES = [
   {
     // the eaves again, in winter. the big icicle in the middle is frozen hard, but the ones either side of it drip in the noon sun, and a
     // thread across a drip is cut. the web has to stand tall and narrow between the two drips, its spokes steep, rings wound in short arcs
-    id: 'icicle', season: 10, noCast: true, needBridge: false, name: '고드름', wind: [44, -5], budget: 1900, destroyer: 'stick',
-    intro: '처마에 고드름이 달렸어요. 가운데 큰 고드름은 꽁꽁 얼었는데, 양옆 고드름에서는 물이 떨어져요.',
+    id: 'icicle', season: 10, noCast: true, needBridge: false, get name(){ return gameText("icicles"); }, wind: [44, -5], budget: 1900, destroyer: 'stick',
+    get intro(){ return gameText("icicleIntro"); },
     clue(){
-      if (stageLate() && uncovered() > 0) return '물방울 두 줄 사이는 좁아요. 가운데 고드름에서 장독까지 세로로 길게 치고, 살도 위아래로만 뻗어 보세요.';
+      if (stageLate() && uncovered() > 0) return gameText("icicleWeb");
       return '';
     },
     bugs: [{type: 'fly', at: [252, 384], delay: 0.5}, {type: 'gnat', at: [280, 456], delay: 1.3}, {type: 'gnat', at: [246, 588], delay: 2.1}, {type: 'fly', at: [272, 640], delay: 2.9}],
@@ -2506,11 +2827,11 @@ const STAGES = [
   {
     // a subway vent on a city pavement breathes warm air straight up. midges dance in it, high up, out of reach of everything but the sign
     // hanging over it. a line let out on the vent's grate goes straight up in the warm air and catches on the sign
-    id: 'vent', season: 11, name: '환풍구', wind: [-24, -4], budget: 3600, destroyer: 'coat',
-    intro: '환풍구에서 따뜻한 바람이 위로 올라와요. 깔따구들이 그 바람 속에서 놀아요.',
+    id: 'vent', season: 11, get name(){ return gameText("vent"); }, wind: [-24, -4], budget: 3600, destroyer: 'coat',
+    get intro(){ return gameText("ventIntro"); },
     clue(){
-      if (stats.bridges === 0 && (buildT > 30 || stageTries > 0)) return '환풍구 철망 위에서 실을 날려 보세요. 올라가는 바람을 타고 실이 위로 날아가요.';
-      if (stageLate() && uncovered() > 0) return '간판에서 환풍구까지 세로줄을 몇 개 걸어요. 가운데는 깔따구들 한복판에 두세요.';
+      if (stats.bridges === 0 && (buildT > 30 || stageTries > 0)) return gameText("ventCast");
+      if (stageLate() && uncovered() > 0) return gameText("ventSpokes");
       return '';
     },
     bugs: [{type: 'midge', at: [216, 430], delay: 0.5}, {type: 'midge', at: [270, 474], delay: 1.2}, {type: 'midge', at: [226, 552], delay: 1.9}, {type: 'midge', at: [282, 600], delay: 2.6}],
@@ -2541,12 +2862,12 @@ const STAGES = [
   {
     // a bare street tree wound with little lights. winter moths go round the two bright clusters of them, far apart: one web has to reach
     // across both of their rounds, or two webs are needed, and there is not much silk
-    id: 'lights', season: 12, noCast: true, needBridge: false, name: '가로수 조명', wind: [-40, -5], budget: 3600, destroyer: 'cable',
-    intro: '가로수에 꼬마전구가 감겨 있어요. 겨울자나방들이 불빛 덩어리 둘레를 빙빙 돌아요.',
+    id: 'lights', season: 12, noCast: true, needBridge: false, get name(){ return gameText("treeLights"); }, wind: [-40, -5], budget: 3600, destroyer: 'cable',
+    get intro(){ return gameText("treeLightsIntro"); },
     clue(){
       const left = stage.bugs.map((d, i) => BUGT[d.type].orbit && !orbitHot[i]).filter(Boolean).length;
-      if (left && stats.sticky > 0) return '끈끈이가 나방 길을 한 군데만 가로질러도 붙어요. 두 나방 길 사이에 가운데를 두면 한 바퀴로 둘 다 닿을 수 있어요.';
-      if (stageLate() && uncovered() > 0) return '파리 둘도 잊지 말아요. 두 불빛 사이에서 바퀴를 크게 감아 보세요.';
+      if (left && stats.sticky > 0) return gameText("twoMoths");
+      if (stageLate() && uncovered() > 0) return gameText("rememberFlies");
       return '';
     },
     bugs: [{type: 'wmoth', ...mothWay(LIGHTS.A, 64, 40, 2, [-80, 240], [-80, 460]), delay: 0.6}, {type: 'fly', at: [306, 458], delay: 1.3},
@@ -2572,12 +2893,12 @@ const STAGES = [
   {
     // a bitter wind. low behind the hoarding, out of it, an old spider has the best spot. ours has to go out between the pole and its guy wire,
     // and while it is tried the wind comes on hard: a long line held only at its ends bows out and parts, short lines from several sides hold
-    id: 'gale', season: 13, noCast: true, needBridge: false, name: '칼바람', wind: [-74, -5], budget: 2700, destroyer: 'bag',
+    id: 'gale', season: 13, noCast: true, needBridge: false, get name(){ return gameText("cuttingWind"); }, wind: [-74, -5], budget: 2700, destroyer: 'bag',
     gale: {t0: 0.3, t1: 1.3, t2: 4.8, t3: 5.8, k: 2.5, rate: 1.3, bow: 260},
-    intro: '칼바람이 불어요. 정착하는 동안 센 바람이 한 번 몰아쳐요. 바람 안 드는 자리에는 벌써 선배 거미가 있어요.',
+    get intro(){ return gameText("cuttingWindIntro"); },
     clue(){
-      if (stageTries > 0 && testBroken > 0) return '정착할 때 센 바람이 한 번 몰아쳐요. 중간에 받쳐 주는 줄 없이 길게 뻗은 줄은 끊어져요. 기둥과 지선에 짧은 줄을 여러 개 걸어 받쳐 주세요.';
-      if (stageLate() && uncovered() > 0) return '기둥과 지선 사이 좁은 데에 쳐요. 가운데에서 양쪽으로 짧은 살을 많이 뻗어요.';
+      if (stageTries > 0 && testBroken > 0) return gameText("windBracing");
+      if (stageLate() && uncovered() > 0) return gameText("narrowWindWeb");
       return '';
     },
     bugs: [{type: 'fly', at: [296, 488], delay: 0.6}, {type: 'fly', at: [336, 540], delay: 1.5}, {type: 'gnat', at: [270, 590], delay: 2.4}, {type: 'fly', at: [322, 606], delay: 3.3}],
@@ -2622,10 +2943,10 @@ const STAGES = [
   {
     // inside a greenhouse, warm and still. whiteflies everywhere among the strawberries: no catch here is hard, there are just a great many,
     // all round. there is silk enough for a big web, wound ring after ring. it comes out well. the spider takes a picture of it
-    id: 'greenhouse', season: 14, noCast: true, needBridge: false, noSlip: true, photo: true, name: '비닐하우스', wind: [12, -2], budget: 14000, destroyer: 'vinyl',
-    intro: '비닐하우스 안은 따뜻하고 바람이 없어요. 가루이가 많아요. 실은 넉넉해요. 크게, 촘촘하게 쳐 봐요.',
+    id: 'greenhouse', season: 14, noCast: true, needBridge: false, noSlip: true, photo: true, get name(){ return gameText("greenhouse"); }, wind: [12, -2], budget: 14000, destroyer: 'vinyl',
+    get intro(){ return gameText("greenhouseIntro"); },
     clue(){
-      if (stageLate() && uncovered() > 0) return '가루이가 가운데에서 가까운 데부터 먼 데까지 골고루 있어요. 살을 많이 걸고 바퀴를 촘촘하게 감아요.';
+      if (stageLate() && uncovered() > 0) return gameText("greenhouseSpokes");
       return '';
     },
     bugs: [[10, 34, 0.4], [148, 46, 0.9], [-75, 60, 1.4], [76, 74, 1.9], [-155, 88, 2.4], [-5, 100, 2.9], [206, 112, 3.4], [-105, 124, 3.9], [118, 136, 4.4], [-40, 140, 4.9], [170, 136, 5.4]]
@@ -2649,12 +2970,12 @@ const STAGES = [
   {
     // the first snow, in an empty playground. while the web is tried the snow settles on the sticky silk: a stretch of ring between two
     // spokes far apart sags under it and parts. the spokes have to be close, all round. afterwards the web is swept away
-    id: 'firstsnow', season: 15, noCast: true, needBridge: false, name: '첫눈', wind: [30, -4], budget: 5900, destroyer: 'pusher',
+    id: 'firstsnow', season: 15, noCast: true, needBridge: false, get name(){ return gameText("firstSnow"); }, wind: [30, -4], budget: 5900, destroyer: 'pusher',
     snow: {rise: 4.5, f: 26, span: 46, rate: 0.75}, snowfall: 90,
-    intro: '첫눈이 와요. 정착하는 동안 눈이 끈끈이 위에 쌓여요. 살과 살 사이가 넓으면 그 사이 끈끈이가 눈 무게를 못 버텨요.',
+    get intro(){ return gameText("snowIntro"); },
     clue(){
-      if (stageTries > 0 && testBroken > 0) return '눈 무게에 끊어진 끈끈이는 살과 살 사이가 넓은 데예요. 바깥 바퀴까지 살을 촘촘하게 뻗어 주세요.';
-      if (stageLate() && uncovered() > 0) return '그네 줄과 가로대, 땅에 살을 촘촘하게 걸어요. 바퀴가 크면 살도 더 많아야 해요.';
+      if (stageTries > 0 && testBroken > 0) return gameText("snowBreak");
+      if (stageLate() && uncovered() > 0) return gameText("snowAnchors");
       return '';
     },
     bugs: [{type: 'gnat', at: [270, 340], delay: 0.8}, {type: 'gnat', at: [348, 470], delay: 1.8}, {type: 'fly', at: [206, 520], delay: 2.8}, {type: 'gnat', at: [318, 586], delay: 3.8}],
@@ -2682,12 +3003,12 @@ const STAGES = [
 
 ,
   {
-    id: 'emptyhouse', season: 16, noCast: true, needBridge: false, noSlip: true, name: '빈집', wind: [8, -1], budget: 1950, destroyer: 'window',
-    intro: '남겨진 거미줄이에요. 뼈대는 쓰고, 끈끈이는 새로 감아요.',
+    id: 'emptyhouse', season: 16, noCast: true, needBridge: false, noSlip: true, get name(){ return gameText("emptyHouse"); }, wind: [8, -1], budget: 1950, destroyer: 'window',
+    get intro(){ return gameText("emptyHouseIntro"); },
     clue(){
       if (stageTries > 0 || stageLate()){
         const repaired = hubNode >= 0 && collectArms(hubNode).some(a => a.ang > 0.3 && a.ang < 1.2 && a.len > 130);
-        return repaired ? '남은 벌레 자리를 새 끈끈이가 지나가게 감아요.' : '오른쪽 아래 살이 끊어져 있어요. 가운데에서 창틀로 새 살을 걸고, 벌레 자리에 끈끈이를 감아요.';
+        return repaired ? gameText("replaceSticky") : gameText("brokenSpoke");
       }
       return '';
     },
@@ -2825,7 +3146,7 @@ function dripsUpdate(dt){
     if (d.next <= 0){ d.next = d.every * rnd(0.8, 1.2); d.drops.push({x: d.x, y: d.y0, vy: 30}); }
     for (const q of d.drops){
       const ya = q.y; q.vy = Math.min(q.vy + 1100 * dt, 900); q.y += q.vy * dt;
-      if (cutUnder(q.x, ya, Math.min(q.y, d.y1)) && phase === 'build' && !dripToast){ dripToast = true; toast('낙숫물에 줄이 끊겼어요. 물방울이 떨어지는 데를 가로지르는 실은 못 버텨요.', 4.5); }
+      if (cutUnder(q.x, ya, Math.min(q.y, d.y1)) && phase === 'build' && !dripToast){ dripToast = true; toast(() => gameText("dripBroke"), 4.5); }
       if (q.y >= d.y1){ q.dead = true; splashes.push({x: q.x, y: d.y1, t0: clock}); }
     }
     if (d.drops.some(q => q.dead)) d.drops = d.drops.filter(q => !q.dead);
@@ -3333,7 +3654,7 @@ function castSnap(){
   sp.reel = {pts: P.slice(0, k + 1).map(p => [p.x, p.y]), t: 0};
   sp.cast = null; sp.state = 'walk';
   snapSound(C.len, P[k].x);
-  slipped('날리던 실이 끊어졌어요.');
+  slipped(() => gameText("castSnapped"));
 }
 function layWatch(){
   // the line being laid snaps once it is as long as was drawn for it; it hangs from where it was fastened and blows about
@@ -3344,8 +3665,8 @@ function layWatch(){
   sp.lay = null;
   addLoose(sagPts(a, s, Math.min(16, D * 0.07), Math.max(3, Math.round(D / 9))), L.start);
   snapSound(D, s[0]);
-  if (L.fall && canFall()){ startFall(sp.vx * 0.3, 0); slipped('발을 헛디뎌서 떨어졌어요.'); }
-  else slipped('치던 줄이 끊어졌어요.');
+  if (L.fall && canFall()){ startFall(sp.vx * 0.3, 0); slipped(() => gameText("lostFooting")); }
+  else slipped(() => gameText("laySnapped"));
 }
 function canFall(){
   // a foot slips off a thread, not off a stem or a post; high enough to matter, clear of anything right beside it to catch, and over ground
@@ -3360,7 +3681,7 @@ function hangSnap(){
   addLoose(pts.slice(0, Math.max(2, Math.round(n * rnd(0.45, 0.75))) + 1), top);
   snapSound(H.L, H.x);
   startFall((H.x - H.px) / STEP * 0.5, Math.max(0, (H.y - H.py) / STEP));
-  slipped('줄이 끊어져서 떨어졌어요.');
+  slipped(() => gameText("fellFromLine"));
 }
 function startFall(vx, vy){
   sp.state = 'fall'; sp.lay = null; sp.cast = null; sp.hang = null; sp.spi = null; sp.moving = false;
@@ -3683,10 +4004,10 @@ let ringCount = 0;
 function startSpiral(){
   const hub = hubNode, s = spinneret();
   const P = hub >= 0 ? planRing(hub, s[0], s[1]) : {fail: 'nohub'};
-  if (P.fail === 'close'){ toast('가운데에 너무 가까워요. 살을 타고 바깥으로 조금 나가서 누르세요.'); return; }
-  if (P.fail === 'off'){ toast('살 위에 서서 누르세요.'); return; }
-  if (P.fail === 'gap'){ toast('양옆 살이 이 높이까지 안 와서 못 감아요. 가운데 쪽으로 더 들어오세요.'); return; }
-  if (P.fail){ toast('세로줄이 더 있어야 끈끈이를 감을 수 있어요.'); return; }
+  if (P.fail === 'close'){ toast(() => gameText("tooClose")); return; }
+  if (P.fail === 'off'){ toast(() => gameText("standOnSpoke")); return; }
+  if (P.fail === 'gap'){ toast(() => gameText("gapAtHeight")); return; }
+  if (P.fail){ toast(() => gameText("needMoreSpokes")); return; }
   const hx = X[hub], hy = Y[hub], A0 = P.A[P.si];
   // the moves: wind clockwise, (close the ring), walk back to the start, wind the other way
   const steps = [];
@@ -3896,20 +4217,20 @@ function dropUpdate(dt){
 
 /* ---------- bugs ---------- */
 const BUGT = {
-  gnat:   {name: '하루살이', r: 3.4, m: 1.0, v: 230, hit: 520, approach: 1.25, buzz: 430, size: 1.05},
-  fly:    {name: '파리', r: 5.2, m: 3.2, v: 320, hit: 900, approach: 1.0, buzz: 205, size: 1.45},
-  bee:    {name: '벌', r: 6.6, m: 8.5, v: 410, hit: 1500, approach: 0.85, buzz: 150, size: 1.75},
+  gnat:   {get name(){ return gameText("mayfly"); }, r: 3.4, m: 1.0, v: 230, hit: 520, approach: 1.25, buzz: 430, size: 1.05},
+  fly:    {get name(){ return gameText("fly"); }, r: 5.2, m: 3.2, v: 320, hit: 900, approach: 1.0, buzz: 205, size: 1.45},
+  bee:    {get name(){ return gameText("bee"); }, r: 6.6, m: 8.5, v: 410, hit: 1500, approach: 0.85, buzz: 150, size: 1.75},
   // a chafer is big and heavy: its circle is wide, and it is held only if enough separate threads cross that circle
-  beetle: {name: '풍뎅이', r: 20.5, m: 30, v: 300, hit: 2500, approach: 1.4, buzz: 84, size: 2.15, heavy: 6},
-  hopper: {name: '메뚜기', r: 20.5, m: 24, v: 300, hit: 2300, approach: 1.3, buzz: 64, size: 1.55, heavy: 6},
+  beetle: {get name(){ return gameText("beetle"); }, r: 20.5, m: 30, v: 300, hit: 2500, approach: 1.4, buzz: 84, size: 2.15, heavy: 6},
+  hopper: {get name(){ return gameText("grasshopper"); }, r: 20.5, m: 24, v: 300, hit: 2300, approach: 1.3, buzz: 64, size: 1.55, heavy: 6},
   // a wasp is not caught: it flies through along its way, and if it touches sticky silk it tears the web
-  wasp:   {name: '말벌', r: 7, m: 6, v: 0, hit: 0, approach: 0, buzz: 118, size: 1.95, lane: true, speed: 215},
+  wasp:   {get name(){ return gameText("wasp"); }, r: 7, m: 6, v: 0, hit: 0, approach: 0, buzz: 118, size: 1.95, lane: true, speed: 215},
   // a moth goes round and round a lamp: sticky silk anywhere across its round catches it
-  moth:   {name: '나방', r: 6, m: 1.4, v: 140, hit: 520, approach: 0, buzz: 64, size: 1.55, orbit: true, speed: 150},
+  moth:   {get name(){ return gameText("moth"); }, r: 6, m: 1.4, v: 140, hit: 520, approach: 0, buzz: 64, size: 1.55, orbit: true, speed: 150},
   // winter kinds: a midge drawn like a gnat, a whitefly, a winter moth (it goes round a light like any moth)
-  midge:    {name: '깔따구', r: 3.4, m: 0.9, v: 220, hit: 480, approach: 1.25, buzz: 470, size: 1.0, glyph: 'gnat'},
-  whitefly: {name: '가루이', r: 3.4, m: 0.7, v: 190, hit: 420, approach: 1.3, buzz: 540, size: 1.0, glyph: 'whitefly'},
-  wmoth:    {name: '겨울자나방', r: 6, m: 1.3, v: 140, hit: 500, approach: 0, buzz: 60, size: 1.5, orbit: true, speed: 140, glyph: 'moth'}
+  midge:    {get name(){ return gameText("midge"); }, r: 3.4, m: 0.9, v: 220, hit: 480, approach: 1.25, buzz: 470, size: 1.0, glyph: 'gnat'},
+  whitefly: {get name(){ return gameText("whitefly"); }, r: 3.4, m: 0.7, v: 190, hit: 420, approach: 1.3, buzz: 540, size: 1.0, glyph: 'whitefly'},
+  wmoth:    {get name(){ return gameText("winterMoth"); }, r: 6, m: 1.3, v: 140, hit: 500, approach: 0, buzz: 60, size: 1.5, orbit: true, speed: 140, glyph: 'moth'}
 
 };
 function mothWay(c, rx, ry, laps, from, to){
@@ -4894,7 +5215,7 @@ function shakeOff(o){
     if (OBJ[n[0]] === o && PIN[n[0]] && !CB[ch.cons[0]]){ breakC(ch.cons[0]); any = true; }
     if (OBJ[n[last]] === o && PIN[n[last]] && !CB[ch.cons[last - 1]]){ breakC(ch.cons[last - 1]); any = true; }
   }
-  if (any && (phase === 'build' || phase === 'test') && !birdToast){ birdToast = true; toast('새가 앉으면서 가지가 휘청해서, 거기 건 줄이 떨어졌어요. 새가 앉는 가지에는 걸지 마세요.', 4.5); }
+  if (any && (phase === 'build' || phase === 'test') && !birdToast){ birdToast = true; toast(() => gameText("birdLanded"), 4.5); }
 }
 function linesOnDips(){
   // line ends still fastened to a twig the birds come to
@@ -5229,6 +5550,7 @@ function homeUpdate(dt){
 
 /* ---------- game flow ---------- */
 let phase = 'build', phaseT = 0, mode = 'drag', silkLeft = 0, silkFlash = 0, toastMsg = '', toastT = 0;
+function currentToast(){ return typeof toastMsg === 'function' ? toastMsg() : toastMsg; }
 function toast(msg, dur){ toastMsg = msg; toastT = dur || 2.8; }
 // the name of the game, once when it opens, where the hints go; the stage's opening line waits until it has gone
 const TITLE_HOLD = 2.6, TITLE_END = 3.4;
@@ -5260,14 +5582,14 @@ function refreshStats(){
   }
 }
 function usedSilk(){ let s = 0; for (const ch of CHAINS) if (!ch.dead && !ch.pre) s += ch.cost; return s; }
-function flashSilk(){ silkFlash = 0.7; pluck(160, 0.12); toast('실이 모자라요.', 1.8); }
+function flashSilk(){ silkFlash = 0.7; pluck(160, 0.12); toast(() => gameText("outOfSilk"), 1.8); }
 function toggleMode(){
   if (phase !== 'build') return;
   mode = mode === 'drag' ? 'sticky' : 'drag';
   previewT = 0; preview = null;
   pluck(mode === 'drag' ? 990 : 1320, 0.08);
 }
-function modeName(){ return mode === 'drag' ? '뼈대실' : '끈끈이실'; }
+function modeName(){ return mode === 'drag' ? gameText("frameSilk") : gameText("stickySilk"); }
 function undo(){
   if (phase !== 'build' || sp.state === 'fall') return;
   if (sp.state === 'cast'){ sp.cast = null; sp.state = 'walk'; return; }
@@ -5280,7 +5602,7 @@ function undo(){
   if (sp.lay){ sp.lay = null; return; }
   if (sp.state === 'hang'){ sp.state = 'walk'; const top = sp.hang.top; sp.hang = null; placeOn(top); return; }
   const e = UNDO.pop(); if (e === undefined) return;
-  if (e.back){ putBackStage(e.back); pluck(520, 0.08); toast('아까 친 거미줄로 돌아왔어요.', 2.4); return; }
+  if (e.back){ putBackStage(e.back); pluck(520, 0.08); toast(() => gameText("restoredWeb"), 2.4); return; }
   const ids = e && e.kind === 'web' ? e.ids : Array.isArray(e) ? e : [e];
   for (let m = ids.length - 1; m >= 0; m--){
     const ch = CHAINS[ids[m]]; if (!ch || ch.dead) continue;
@@ -5378,7 +5700,7 @@ function resetStage(){
     else if (top && top.back) back = top;
   }
   loadStage(stageIdx);
-  if (back){ UNDO.push(back); toast(`처음부터 다시 해요. ${josa(ctrlName('undo'), '을', '를')} 누르면 아까 친 거미줄로 돌아가요.`, 4.5); }
+  if (back){ UNDO.push(back); toast(() => gameText("resetUndo", josa(ctrlName('undo'), '을', '를')), 4.5); }
 }
 /* ---------- saved in this browser: which stages are cleared, and which one was being played ---------- */
 const CLEAR_KEY = 'spiderweb.cleared', AT_KEY = 'spiderweb.at';
@@ -5446,7 +5768,7 @@ function loadStage(i){
   snapLegPose();
   initMotes();
   stageLoaded();
-  if (stage.intro) toast(stage.intro, 4);
+  if (stage.intro) toast(() => stage.intro, 4);
 }
 function startTest(){
   if (phase !== 'build') return;
@@ -5522,7 +5844,7 @@ function motesUpdate(dt){
 }
 
 /* ---------- hints ---------- */
-function ctrlName(k){ return touchUI ? {cast: '날리기', lay: '실', mode: '실 종류', test: '정착하기', undo: '되돌리기'}[k] : {cast: 'F', lay: '스페이스', mode: 'Q', test: '엔터', undo: 'Z'}[k]; }
+function ctrlName(k){ return touchUI ? {cast: gameText("cast"), lay: gameText("silk"), mode: gameText("silkType"), test: gameText("settle"), undo: gameText("undo")}[k] : {cast: 'F', lay: gameText("space"), mode: 'Q', test: gameText("enter"), undo: 'Z'}[k]; }
 // naming a control in a hint also marks it: in the first lessons that button (or key) lights up
 let hintFocus = null, hintMoveFocus = false;
 const obj = (k, a, b) => { hintFocus = k; return josa(ctrlName(k), a || '을', b || '를'); };
@@ -5531,58 +5853,58 @@ function layCrossesDrip(){ if (!sp.lay || (!drips.length && !stageInfo.dry) || D
 function hintText(){
   hintFocus = null; hintMoveFocus = false;
   if (phase !== 'build' || sp.state === 'fall') return '';
-  if (sp.state === 'cast') return sp.cast && sp.cast.caught >= 0 ? '걸렸어요. 손을 떼면 묶여요.' : '건너편에 걸릴 때까지 누르고 있어요.';
+  if (sp.state === 'cast') return sp.cast && sp.cast.caught >= 0 ? gameText("castCaught") : gameText("holdCast");
   if (sp.state === 'hang'){
-    if (overWater(sp.x) && sp.y > GROUND - 70) return '물 위에는 내려앉을 데가 없어요. 위로 밀면 도로 올라가요.';
-    return '아래로 밀면 더 내려가고, 위로 밀면 올라가요. 뭔가에 닿으면 붙어요.';
+    if (overWater(sp.x) && sp.y > GROUND - 70) return gameText("waterBelow");
+    return gameText("hangMove");
   }
-  if (sp.state === 'spiral') return `한 바퀴 감는 중이에요. ${obj('lay')} 다시 누르면 멈춰요.`;
-  if (laneHot.some(Boolean)) return `끈끈이가 말벌 길(빨간 점선)에 걸쳐 있어요. 말벌이 거기 걸리면 거미줄을 찢어요. ${obj('undo', '으로', '로')} 빼세요.`;
-  if (layCrossesDrip()) return stageInfo.dry ? '이 줄은 진눈깨비가 들이치는 데를 지나가요. 치면 바로 끊겨요.' : '이 줄은 물방울이 떨어지는 데를 지나가요. 치면 바로 끊겨요.';
-  if (stage.id === 'tut-sticky' && mode !== 'sticky' && stats.sticky === 0) return `노란 점이 거미줄의 '가운데'예요. 뼈대실은 길이 되고, 끈끈이실에는 벌레가 붙어요. ${obj('mode')} 눌러 끈끈이실로 바꿔 보세요.`;
+  if (sp.state === 'spiral') return gameText("spinningRing", obj('lay'));
+  if (laneHot.some(Boolean)) return gameText("waspOverlap", obj('undo', '으로', '로'));
+  if (layCrossesDrip()) return stageInfo.dry ? gameText("layInSleet") : gameText("layInDrips");
+  if (stage.id === 'tut-sticky' && mode !== 'sticky' && stats.sticky === 0) return gameText("firstSticky", obj('mode'));
   if (mode === 'sticky' && sp.state === 'walk' && preview){
-    if (preview.fail === 'close') return '가운데에 너무 가까워요. 살을 타고 바깥으로 조금 나가세요. 노란 점에서 멀어질수록 감길 바퀴도 커져요.';
-    if (preview.fail === 'off') return '세로줄(살) 위에 서면, 그 높이로 감길 줄이 점선으로 보여요.';
-    if (preview.fail === 'gap') return '양옆 살이 이 높이까지 안 와서 못 감아요. 가운데 쪽으로 더 들어오세요.';
-    if (preview.fail === 'nohub') return "아직 '가운데'가 없어요. 뼈대실 세 갈래 이상이 한곳에 모이면 그곳이 가운데가 돼요.";
-    if (preview.fail) return '세로줄이 더 있어야 끈끈이를 감을 수 있어요.';
-    if (preview.lane) return '이 바퀴는 말벌 길을 지나가요. 말벌 길 쪽으로 살이 없어야 바퀴가 그 앞에서 끊겨요.';
-    if (preview.drip) return stageInfo.dry ? '이 바퀴는 진눈깨비가 들이치는 데를 지나가요. 감으면 거기서 끊겨요.' : '이 바퀴는 물방울이 떨어지는 데를 지나가요. 감으면 거기서 끊겨요.';
+    if (preview.fail === 'close') return gameText("ringRadius");
+    if (preview.fail === 'off') return gameText("ringPreview");
+    if (preview.fail === 'gap') return gameText("gapAtHeight");
+    if (preview.fail === 'nohub') return gameText("needHub");
+    if (preview.fail) return gameText("needMoreSpokes");
+    if (preview.lane) return gameText("previewWasp");
+    if (preview.drip) return stageInfo.dry ? gameText("previewSleet") : gameText("previewDrip");
     const clue = stage.clue ? stage.clue() : '';
     if (clue) return clue;
-    const tail = preview.closed ? '' : ' 빨간 ×는 바퀴가 끊기는 곳이에요.';
-    if (stats.sticky > 0 && uncovered() === 0) return `동그라미마다 끈끈이가 지나가요. 다 쳤으면 ${obj('test')} 누르세요.${stage.tut ? ' 그러면 동그라미로 벌레가 와요.' : ''}`;
-    if (stats.sticky > 0) return `살을 따라 조금 옮겨서 ${obj('lay')} 누르면 한 바퀴 더 감아요.${tail}`;
-    if (stage.id === 'tut-sticky') return `노란 '가운데'를 둘러 감길 줄이 점선으로 보여요. 살을 타고 바깥으로 나갈수록 바퀴가 커져요. 점선이 벌레 동그라미를 지날 때 ${obj('lay')} 누르세요.${tail}`;
-    return `살을 따라 걸으면 점선이 따라 움직여요. 점선이 벌레 동그라미를 지날 때 ${obj('lay')} 누르세요.${tail}`;
+    const tail = preview.closed ? '' : gameText("gapTail");
+    if (stats.sticky > 0 && uncovered() === 0) return gameText("allCovered", obj('test'), stage.tut ? gameText("bugsCome") : '');
+    if (stats.sticky > 0) return gameText("anotherRing", obj('lay'), tail);
+    if (stage.id === 'tut-sticky') return gameText("ringAim", obj('lay'), tail);
+    return gameText("movePreview", obj('lay'), tail);
   }
   const tut = !!stage.tut, needBridge = stage.needBridge !== false && !stage.noCast;
   if (stage.early){ const e = stage.early(); if (e) return e; }
   if (needBridge && stats.bridges === 0){
-    if (sp.castFails > 0) return '안 닿으면 더 높은 데로 올라가서 날려 보세요.';
-    return (typeof stage.castHint === 'function' ? stage.castHint() : stage.castHint) || `${obj('cast')} 누르고 있으면 실이 바람을 타고 날아가요.`;
+    if (sp.castFails > 0) return gameText("castHigher");
+    return (typeof stage.castHint === 'function' ? stage.castHint() : stage.castHint) || gameText("holdForWind", obj('cast'));
   }
-  if (tut && needBridge && !stats.crossed) return '줄을 타고 건너가 보세요.';
-  if (tut && stats.drops === 0) return '벌레 동그라미들 바로 위까지 줄을 타고 가서, 아래로 밀고 있으면 실을 달고 내려가요.';
-  if (tut && mode !== 'sticky' && hubFar()) return `노란 '가운데'가 벌레 동그라미들에서 멀어요. 동그라미들 사이로 내려가, 그 자리에서 뼈대실을 ${frameDeg(hubNode)}갈래 이상 모아 보세요. 지금 가운데만큼 모이면 새로 친 쪽으로 옮겨가요.`;
+  if (tut && needBridge && !stats.crossed) return gameText("crossBridge");
+  if (tut && stats.drops === 0) return gameText("dropToBugs");
+  if (tut && mode !== 'sticky' && hubFar()) return gameText("shiftHub", frameDeg(hubNode));
   if (tut && stats.lays < 4 && mode !== 'sticky'){
     if (sp.lay){
-      if (touchUI){ hintMoveFocus = true; return `한 손으로 ${obj('lay')} 누른 채, 다른 손으로 화면 왼쪽 빈 곳을 밀어 걸어가요. 줄기나 땅에 닿으면 손을 떼세요.`; }
-      return '누른 채 걸어가요. 줄이 벌레 동그라미 위를 지나가게 해서, 줄기나 땅에 닿은 데서 손을 떼면 거기까지 줄이 쳐져요.';
+      if (touchUI){ hintMoveFocus = true; return gameText("twoHands", obj('lay')); }
+      return gameText("walkWithSilk");
     }
     if (hubLitNow()){
-      if (touchUI){ hintMoveFocus = true; return `노란 표시가 커졌어요. 한 손으로 ${obj('lay')} 누른 채, 다른 손으로 화면 왼쪽 빈 곳을 밀어 걸어 나가요.`; }
-      return `노란 표시가 커졌어요. 지금 ${obj('lay')} 누른 채 걸어 나가면 '가운데'부터 줄이 생겨요.`;
+      if (touchUI){ hintMoveFocus = true; return gameText("hubTouch", obj('lay')); }
+      return gameText("hubKeyboard", obj('lay'));
     }
-    if (stats.lays === 0) return `실은 거미 배 끝에서 나와요. 배 끝을 '가운데'(노란 점)에 대면 표시가 커져요.`;
-    return `세로줄이 ${stats.lays}개예요. 다시 '가운데'로 가서 다른 쪽으로도 쳐 보세요.`;
+    if (stats.lays === 0) return gameText("spinneretAtHub");
+    return gameText("moreDirections", stats.lays);
   }
-  if (stats.sticky === 0 && mode !== 'sticky' && stats.lays >= (tut ? 4 : 3)) return `벌레는 끈끈이실에만 붙어요. ${obj('mode')} 눌러 바꿔 보세요.`;
+  if (stats.sticky === 0 && mode !== 'sticky' && stats.lays >= (tut ? 4 : 3)) return gameText("switchToSticky", obj('mode'));
   const clue = stage.clue ? stage.clue() : '';
   if (clue) return clue;
   if (stats.sticky === 0) return '';
-  if (uncovered() > 0) return '끈끈이 줄이 벌레 동그라미 위를 지나가게 감아야 벌레가 붙어요.';
-  return `다 쳤으면 ${obj('test')} 누르세요.${tut ? ' 그러면 동그라미로 벌레가 와요.' : ''}`;
+  if (uncovered() > 0) return gameText("crossTargets");
+  return gameText("readyToSettle", obj('test'), tut ? gameText("bugsCome") : '');
 }
 let stageTries = 0, buildT = 0;
 function stageLate(){ return stageTries > 0 || buildT > 75 || silkLeft < stage.budget * 0.35; }
@@ -5599,8 +5921,8 @@ function heavyClue(){
   for (const d of stage.bugs){
     const T = BUGT[d.type]; if (!T.heavy) continue;
     const sup = support(d.at[0], d.at[1], T);
-    if (sup.n < T.heavy) return `${josa(T.name, '은', '는')} 커서, 그 동그라미를 지나는 줄이 ${T.heavy}개는 있어야 붙잡혀요. 지금은 ${sup.n}개예요.`;
-    if (sup.sticky === 0) return `${T.name} 동그라미에 줄은 넉넉해요. 끈끈이도 그 위로 지나가야 붙어요.`;
+    if (sup.n < T.heavy) return gameText("heavyNeedsSupport", josa(T.name, '은', '는'), T.heavy, sup.n);
+    if (sup.sticky === 0) return gameText("heavyNeedsSticky", T.name);
   }
   return '';
 }
@@ -5824,7 +6146,10 @@ document.addEventListener('visibilitychange', () => {
 });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (languageDialog.open) return;
   const k = e.key.toLowerCase();
+  if (k === 'l' && !e.repeat){ e.preventDefault(); openLanguage(); return; }
+  if (e.target === languageButton || (k === 'tab' && e.shiftKey)) return;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'tab'].includes(k)) e.preventDefault();
   auInit();
   if (pickOpen){
@@ -5860,7 +6185,7 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 
 /* ---------- update ---------- */
 function update(dt){
-  if (pickOpen || mobileLandscape()){
+  if (languageDialog.open || pickOpen || mobileLandscape()){
     if (AU.ctx) setSpin(0, 3800);
     return;
   }
@@ -6030,8 +6355,8 @@ function drawActionLines(){
     brush(pts, BR.spiral, 7004, false, 0.85); beadsAlong(pts);
   }
 }
-const FAIL_LABEL = {miss: '빈 곳', bounce: '끈끈이 없음', tore: '뚫고 나감', heavy: '뚫고 나감', wasp: '찢김', orbit: '그냥 감'};
-const FAIL_TEXT = {miss: '실이 없는 곳으로 지나갔어요.', bounce: '끈끈이실이 없어서 튕겨 나갔어요.', tore: '줄을 끊고 빠져나갔어요.', heavy: '풍뎅이가 줄이 성긴 데를 뚫고 나갔어요.', wasp: '말벌이 끈끈이에 걸려서 거미줄을 찢었어요.', orbit: '나방이 도는 길을 가로지르는 끈끈이가 없었어요.'};
+const FAIL_LABEL = {get miss(){ return gameText("miss"); }, get bounce(){ return gameText("bounce"); }, get tore(){ return gameText("brokeThrough"); }, get heavy(){ return gameText("brokeThrough"); }, get wasp(){ return gameText("torn"); }, get orbit(){ return gameText("passed"); }};
+const FAIL_TEXT = {get miss(){ return gameText("missReason"); }, get bounce(){ return gameText("bounceReason"); }, get tore(){ return gameText("tornReason"); }, get heavy(){ return gameText("beetleReason"); }, get wasp(){ return gameText("waspReason"); }, get orbit(){ return gameText("mothReason"); }};
 function dotPath(pts, gapB, path){
   for (let i = 1; i < pts.length; i++){
     const a = proj(pts[i - 1][0], pts[i - 1][1], 0), b = proj(pts[i][0], pts[i][1], 0), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -6067,7 +6392,7 @@ function drawHubMark(){
   const fs = 12 / S, hh = fs * 0.6;
   ctx.fillStyle = rgbaOf(COL.graphite, 0.85); ctx.font = `500 ${fs.toFixed(1)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   // the label goes in whichever corner keeps clear of the bug circles and their names
-  const w = ctx.measureText('가운데').width, boxes = [], labels = targetLabels();
+  const w = ctx.measureText(gameText("hub")).width, boxes = [], labels = targetLabels();
   ctx.font = `500 ${fs.toFixed(1)}px ${FONT}`;
   stage.bugs.forEach((d, i) => {
     if (!d.at) return;
@@ -6081,7 +6406,7 @@ function drawHubMark(){
     for (const b of boxes){ const dx = Math.max(b[0] - (lx + w), lx - b[2], 0), dy = Math.max(b[1] - (ly + hh), (ly - hh) - b[3], 0); s = Math.min(s, Math.hypot(dx, dy)); }
     if (s > bs + 2){ bs = s; best = [lx, ly]; }
   }
-  ctx.fillText('가운데', best[0], best[1]);
+  ctx.fillText(gameText("hub"), best[0], best[1]);
 }
 function hubLitNow(){ return phase === 'build' && sp.state === 'walk' && mode === 'drag' && hubNode >= 0 && !DEAD[hubNode] && (sp.lay ? sp.lay.start === hubNode : hubNear()); }
 let snapShow = -1, snapT = 0;
@@ -6105,8 +6430,8 @@ function drawHubLit(){
   ctx.font = `700 ${fs.toFixed(1)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = 3.2 / S; ctx.strokeStyle = rgbaOf(COL.paper, 0.95); ctx.lineJoin = 'round';
   const ly = hy - hubOuterRadius(true) - fs * 0.9 - 3 / S;
-  ctx.strokeText('가운데', hx, ly);
-  ctx.fillStyle = rgbaOf(COL.graphite, 1); ctx.fillText('가운데', hx, ly);
+  ctx.strokeText(gameText("hub"), hx, ly);
+  ctx.fillStyle = rgbaOf(COL.graphite, 1); ctx.fillText(gameText("hub"), hx, ly);
 }
 function drawSpiralPreview(){
   if (phase !== 'build') return;
@@ -6202,7 +6527,7 @@ function boxDist(b, x, y){ return Math.hypot(Math.max(b[0] - x, 0, x - b[2]), Ma
 function targetLabels(){
   // where each bug's name goes: beside its circle, clear of the other circles and names, of the right edge,
   // and of the posts, poles and stems standing about (a name written across a post is hard to read)
-  if (labelCache && labelCache.stage === stageIdx && labelCache.S === S) return labelCache.list;
+  if (labelCache && labelCache.stage === stageIdx && labelCache.S === S && labelCache.language === languageIndex) return labelCache.list;
   const fs = 12 / S, hh = fs * 0.6; ctx.font = `500 ${fs.toFixed(1)}px ${FONT}`;
   const placed = [], list = [], segs = [];
   for (const d of stage.bugs) if (d.at){ const r = catchR(BUGT[d.type]); placed.push([d.at[0] - r, d.at[1] - r, d.at[0] + r, d.at[1] + r]); }
@@ -6229,7 +6554,7 @@ function targetLabels(){
     if (!pick){ const lx = x + r + 4, ly = y - r - 2; pick = {x: lx, y: ly, align: 'left', box: [lx, ly - hh, lx + w, ly + hh]}; }
     placed.push(pick.box); list[i] = pick;
   });
-  labelCache = {stage: stageIdx, S, list};
+  labelCache = {stage: stageIdx, S, language: languageIndex, list};
   return list;
 }
 function drawTargets(){
@@ -6652,10 +6977,10 @@ function drawDestroyer(){
 }
 
 /* ---------- UI ---------- */
-function text(str, x, y, weight, size, align, alpha){
+function text(str, x, y, weight, size, align, alpha, maxWidth){
   ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
   ctx.fillStyle = alpha === undefined ? COL.graphite : rgbaOf(COL.graphite, alpha);
-  ctx.fillText(str, x, y);
+  if (maxWidth === undefined) ctx.fillText(str, x, y); else ctx.fillText(str, x, y, maxWidth);
 }
 function pill(id, label, x, y, align, primary, enabled){
   ctx.font = `${primary ? 700 : 500} ${14 * UIS}px ${FONT}`;
@@ -6686,17 +7011,45 @@ function card(x, y, w, h){
   ctx.fillStyle = COL.paper; ctx.fill(polyPath(pts));
   brush(pts, UB2, 4321, true);
 }
+const lineCache = new Map();
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => { lineCache.clear(); labelCache = null; });
+function wrapCanvasText(value, width){
+  const key = [languageIndex, ctx.font, width, value].join('|');
+  if (lineCache.has(key)) return lineCache.get(key);
+  const tokens = value.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー][、。，．！？：；」』）]*|\s+|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu) || [];
+  const lines = [];
+  let line = '';
+  for (const token of tokens){
+    if (line.trim() && ctx.measureText(line + token).width > width){ lines.push(line.trimEnd()); line = ''; }
+    const word = line ? token : token.trimStart();
+    if (ctx.measureText(word).width <= width){ line += word; continue; }
+    for (const ch of word){
+      if (line && ctx.measureText(line + ch).width > width){ lines.push(line); line = ''; }
+      line += ch;
+    }
+  }
+  if (line.trim()) lines.push(line.trimEnd());
+  if (lineCache.size >= 256) lineCache.clear();
+  lineCache.set(key, lines);
+  return lines;
+}
+
 function drawUI(){
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   uiButtons = [];
+  const L = PM + 14 * UIS, T = PM + 12 * UIS, R = SW - PM - 12 * UIS;
+  if (!pickOpen || mobileLandscape()) positionLanguageButton(R - 38, Math.max(0, T + 16 * UIS - 22));
   if (mobileLandscape()){ drawRotatePrompt(); return; }
-  const L = PM + 14 * UIS, T = PM + 12 * UIS;
   // the stage name is also the way to the list of stages
   const title = `${stageIdx + 1}  ${stage.name}`, canPick = phase === 'build' || phase === 'result' || phase === 'after' || phase === 'end';
-  text(title, L, T + 14 * UIS, 700, 17 * UIS, 'left');
+  const testLabel = phase === 'test' ? gameText('cancelTest') : gameText('settle');
+  ctx.font = `700 ${14 * UIS}px ${FONT}`;
+  const testWidth = phase === 'build' || phase === 'test' ? ctx.measureText(testLabel).width + 32 * UIS : 0;
+  const titleWidth = Math.max(32, R - 47 - testWidth - L - 22 * UIS);
+  text(title, L, T + 14 * UIS, 700, 17 * UIS, 'left', 1, titleWidth);
   if (canPick){
     ctx.font = `700 ${17 * UIS}px ${FONT}`;
-    const tw = ctx.measureText(title).width, cx = L + tw + 11 * UIS, cy = T + 15 * UIS, k = 4.2 * UIS;
+    const tw = Math.min(titleWidth, ctx.measureText(title).width), cx = L + tw + 11 * UIS, cy = T + 15 * UIS, k = 4.2 * UIS;
     brush([[cx - k, cy - k * 0.55], [cx, cy + k * 0.55], [cx + k, cy - k * 0.55]], UB, 91, false, 0.85);
     const bh = touchUI ? 44 : 32 * UIS;
     uiButtons.push({id: 'stages', x: L - 6 * UIS, y: T + 15 * UIS - bh / 2, w: Math.max(tw + 30 * UIS, touchUI ? 44 : 0), h: bh, enabled: true});
@@ -6709,24 +7062,21 @@ function drawUI(){
   ctx.fillRect(L, gy, gw * frac, gh);
   ctx.restore();
   brush(gpts, UB, 77, true);
-  text(`남은 실 ${(silkLeft / 1000).toFixed(1)}m`, L + gw + 8 * UIS, gy + gh / 2, 500, 13 * UIS, 'left', silkFlash > 0 ? 1 : 0.85);
-  if (!touchUI) text(`실 종류  ${modeName()}`, L, gy + 26 * UIS, 700, 13 * UIS, 'left', 0.9);
-  const R = SW - PM - 12 * UIS;
+  text(gameText("silkLeft", (silkLeft / 1000).toFixed(1)), L + gw + 8 * UIS, gy + gh / 2, 500, 13 * UIS, 'left', silkFlash > 0 ? 1 : 0.85);
+  if (!touchUI) text(gameText("currentSilk", modeName()), L, gy + 26 * UIS, 700, 13 * UIS, 'left', 0.9);
+
   // 정착하기 (the bugs come) stands alone at the top right, and 되돌리기 is far from it: on a phone down with the other buttons under
   // the right thumb, on a computer at the bottom right by the keys. 처음부터 is in the list under the stage name
   const canUndo = UNDO.length > 0 || sp.state !== 'walk' || !!sp.lay;
-  if (phase === 'build' || phase === 'test') pill('test', phase === 'test' ? '정착 취소' : '정착하기', R, T, 'right', true);
+  if (phase === 'build' || phase === 'test') pill('test', testLabel, R - 47, T, 'right', true);
   // the hint goes under the silk at the top. while the name of the game is up, it takes this place
   const y0 = touchUI ? T + 62 * UIS : PM + 100 * UIS, showTitle = titleT < TITLE_END && toastT <= 0;
   const hint = hintText();
-  const h = showTitle ? '' : toastT > 0 ? toastMsg : hint, focus = showTitle || toastT > 0 || !stage.tut || phase !== 'build' || pickOpen ? null : hintFocus;
+  const h = showTitle ? '' : toastT > 0 ? currentToast() : hint, focus = showTitle || toastT > 0 || !stage.tut || phase !== 'build' || pickOpen ? null : hintFocus;
   if (showTitle) drawTitle(y0);
   if (h){
     ctx.font = `500 ${14 * UIS}px ${FONT}`;
-    const maxW = Math.min(PW - 40 * UIS, 520 * UIS), words = h.split(' '), lines = [];
-    let cur = '';
-    for (const wd of words){ const t2 = cur ? cur + ' ' + wd : wd; if (ctx.measureText(t2).width > maxW && cur){ lines.push(cur); cur = wd; } else cur = t2; }
-    if (cur) lines.push(cur);
+    const lines = wrapCanvasText(h, Math.min(PW - 40 * UIS, 520 * UIS));
     const lh = 20 * UIS;
     const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 20 * UIS;
     ctx.fillStyle = rgbaOf(COL.paper, 0.86);
@@ -6735,30 +7085,33 @@ function drawUI(){
   }
   if (phase === 'result' && result && !result.pass){
     // only a miss gets a card; a clear is shown by the spider itself
-    const why = [...new Set(bugs.filter(b => b.fail).map(b => b.fail))].map(k => k === 'heavy' ? `${josa(bugs.find(b => b.fail === 'heavy').T.name, '이', '가')} 줄이 성긴 데를 뚫고 나갔어요.` : FAIL_TEXT[k]);
-    const w = 270 * UIS, hh = (166 + why.length * 22) * UIS, x = SW / 2 - w / 2, y = PM + 150 * UIS;
+    const why = [...new Set(bugs.filter(b => b.fail).map(b => b.fail))].map(k => k === 'heavy' ? gameText("heavyReason", josa(bugs.find(b => b.fail === 'heavy').T.name, '이', '가')) : FAIL_TEXT[k]);
+    const w = Math.min(290 * UIS, PW - 16 * UIS);
+    ctx.font = `500 ${13.5 * UIS}px ${FONT}`;
+    const reasons = why.flatMap(line => wrapCanvasText(line, w - 24 * UIS));
+    const hh = (166 + reasons.length * 20) * UIS, x = SW / 2 - w / 2, y = PM + 150 * UIS;
     card(x, y, w, hh);
-    text('놓친 벌레가 있어요', SW / 2, y + 28 * UIS, 700, 19 * UIS, 'center');
-    text(`잡은 벌레 ${result.caught}/${result.need}`, SW / 2, y + 60 * UIS, 500, 14 * UIS, 'center');
-    text(`쓴 실 ${(result.used / 1000).toFixed(1)}m · 끊어진 줄 ${result.broken}개`, SW / 2, y + 84 * UIS, 500, 14 * UIS, 'center');
-    why.forEach((l, k) => text(l, SW / 2, y + (112 + k * 22) * UIS, 500, 13.5 * UIS, 'center', 0.85));
-    pill('retry', '고쳐서 다시 하기', SW / 2, y + hh - 50 * UIS, 'center', true);
+    text(gameText("resultTitle"), SW / 2, y + 28 * UIS, 700, 19 * UIS, 'center');
+    text(gameText("caughtTotal", result.caught, result.need), SW / 2, y + 60 * UIS, 500, 14 * UIS, 'center');
+    text(gameText("resultSilk", (result.used / 1000).toFixed(1), result.broken), SW / 2, y + 84 * UIS, 500, 14 * UIS, 'center');
+    reasons.forEach((l, k) => text(l, SW / 2, y + (112 + k * 20) * UIS, 500, 13.5 * UIS, 'center', 0.85));
+    pill('retry', gameText("repair"), SW / 2, y + hh - 50 * UIS, 'center', true);
   }
   // the web is gone: the spider moves on
-  if (phase === 'after') pill('next', '다시 떠나기', SW / 2, SH - PM - 64 * UIS, 'center', true);
+  if (phase === 'after') pill('next', gameText("leave"), SW / 2, SH - PM - 64 * UIS, 'center', true);
   // the last stage, after the bird: no words. a while later, where '다시 떠나기' would be, only the way back
   if (phase === 'end' && phaseT > END_WAIT){
     const left = STAGES.length - cleared.size;
-    pill(left ? 'uncleared' : 'restart', left ? '못 깬 스테이지로' : '처음부터', SW / 2, SH - PM - 64 * UIS, 'center', true);
+    pill(left ? 'uncleared' : 'restart', left ? gameText("goUncleared") : gameText("restart"), SW / 2, SH - PM - 64 * UIS, 'center', true);
   }
   drawPolaroid();
   if (pickOpen) drawStageList();
   else if (phase === 'build'){
     if (touchUI){
       const P = padLayout(), beadN = mode === 'drag' ? 0 : 22;
-      roundBtn('lay', '실', P.lay[0], P.lay[1], P.r1, null, beadN);
-      if (!stage.noCast) roundBtn('cast', '날리기', P.cast[0], P.cast[1], P.r2);
-      roundBtn('mode', mode === 'drag' ? '뼈대' : '끈끈이', P.mode[0], P.mode[1], P.r3, '실 종류', beadN);
+      roundBtn('lay', gameText("silk"), P.lay[0], P.lay[1], P.r1, null, beadN);
+      if (!stage.noCast) roundBtn('cast', gameText("cast"), P.cast[0], P.cast[1], P.r2);
+      roundBtn('mode', mode === 'drag' ? gameText("frameLabel") : gameText("stickyLabel"), P.mode[0], P.mode[1], P.r3, gameText("silkType"), beadN);
       undoPill(P.undo[0], P.undo[1], 'left', canUndo);
       const R0 = stickR();
       const moveFocus = focus === 'lay' && hintMoveFocus;
@@ -6791,8 +7144,8 @@ function drawRotatePrompt(){
   brush(phone, UB2, 9470, true);
   brush([[px + 22, py + 15], [px + 34, py + 5], [px + 30, py - 10]], UB2, 9471, false);
   brush([[px + 25, py - 7], [px + 30, py - 10], [px + 32, py - 4]], UB2, 9472, false);
-  text('세로로 돌려서 해주세요', SW / 2 + 26, SH / 2 - 13, 700, 17, 'center');
-  text('거미줄 칠 자리가 너무 좁아요.', SW / 2 + 26, SH / 2 + 16, 500, 13, 'center', 0.75);
+  text(gameText("rotate"), SW / 2 + 26, SH / 2 - 13, 700, 17, 'center');
+  text(gameText("rotateReason"), SW / 2 + 26, SH / 2 + 16, 500, 13, 'center', 0.75);
 }
 function drawTitle(y0){
   // in over a moment, held, then gone; a thread hangs under the name, sagging a little
@@ -6800,16 +7153,16 @@ function drawTitle(y0){
   if (a <= 0) return;
   const fs = 36 * UIS, cy = y0 + 8 * UIS;
   ctx.font = `700 ${fs}px ${FONT}`;
-  const tw = ctx.measureText('거미살이').width;
+  const tw = ctx.measureText(gameText("title")).width;
   ctx.globalAlpha = a;
   ctx.fillStyle = rgbaOf(COL.paper, 0.86);
   ctx.fill(polyPath(roundRectPts(SW / 2 - tw / 2 - 20 * UIS, cy - fs * 0.72, tw + 40 * UIS, fs * 1.44 + 12 * UIS, 10 * UIS)));
-  text('거미살이', SW / 2, cy, 700, fs, 'center');
+  text(gameText("title"), SW / 2, cy, 700, fs, 'center');
   const ly = cy + fs * 0.68;
   brush(sagPts([SW / 2 - tw / 2 - 6 * UIS, ly], [SW / 2 + tw / 2 + 6 * UIS, ly], 4 * UIS, 16), UB, 9301, false);
   ctx.globalAlpha = 1;
 }
-function undoPillW(){ ctx.font = `500 ${14 * UIS}px ${FONT}`; return ctx.measureText('되돌리기').width + 46 * UIS; }
+function undoPillW(){ ctx.font = `500 ${14 * UIS}px ${FONT}`; return ctx.measureText(gameText("undo")).width + 46 * UIS; }
 function undoPill(x, y, align, on){
   // 되돌리기, with an arrow turning back over the top in front of the word
   const w = undoPillW(), h = 32 * UIS, x0 = align === 'right' ? x - w : x;
@@ -6823,17 +7176,19 @@ function undoPill(x, y, align, on){
   arc.push([tx, ty]);
   brush(arc, UB, 8801, false);
   brush([[tx - 2.9 * UIS, ty - 3 * UIS], [tx, ty], [tx + 2.9 * UIS, ty - 3 * UIS]], UB, 8802, false);
-  ctx.fillStyle = COL.graphite; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('되돌리기', x0 + 32 * UIS, y + h / 2 + 1);
+  ctx.fillStyle = COL.graphite; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(gameText("undo"), x0 + 32 * UIS, y + h / 2 + 1);
   ctx.globalAlpha = 1;
   const hw = touchUI ? Math.max(44, w + 10) : w + 10, hh = touchUI ? Math.max(44, h + 10) : h + 10;
   uiButtons.push({id: 'undo', x: x0 + w / 2 - hw / 2, y: y + h / 2 - hh / 2, w: hw, h: hh, enabled: on});
 }
 function keyLegend(focus){
   // the keys along the bottom; in the first lessons the key the hint names is lit up. returns where the row ends on the right
-  const items = [['방향키', '이동', ''], ['스페이스', '누른 채 걸으면 실', 'lay'], ...(stage.noCast ? [] : [['F', '날리기', 'cast']]), ['Q', '실 종류', 'mode'], ['Z', '되돌리기', 'undo'], ['엔터', '정착하기', 'test']];
+  const items = [[gameText("arrows"), gameText("move"), ''], [gameText("space"), gameText("holdToSpin"), 'lay'], ...(stage.noCast ? [] : [['F', gameText("cast"), 'cast']]), ['Q', gameText("silkType"), 'mode'], ['Z', gameText("undo"), 'undo'], [gameText("enter"), gameText("settle"), 'test']];
   const fs = 12.5 * UIS, gap = 26 * UIS, y = SH - PM - 18 * UIS;
   const ws = items.map(([k, d, id]) => { ctx.font = `${id && id === focus ? 700 : 500} ${fs}px ${FONT}`; return ctx.measureText(k + ' ' + d).width; });
   const total = ws.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+  const scale = Math.min(1, (PW - 14 * UIS) / total);
+  ctx.save(); ctx.translate(SW / 2, y); ctx.scale(scale, scale); ctx.translate(-SW / 2, -y);
   let x = SW / 2 - total / 2;
   items.forEach(([k, d, id], i) => {
     const on = id && id === focus;
@@ -6844,7 +7199,8 @@ function keyLegend(focus){
     text(k + ' ' + d, x, y, on ? 700 : 500, fs, 'left', on ? 1 : 0.72);
     x += ws[i] + gap;
   });
-  return x - gap;
+  ctx.restore();
+  return SW / 2 + (x - gap - SW / 2) * scale;
 }
 function pulseButton(id){
   // a ring round the button the hint is talking about: one that breathes, and one that swells out and fades
@@ -7003,7 +7359,7 @@ function sleetUpdate(dt){
       if (t < 0.34){ wetT.set(c, t); continue; }
       wetT.delete(c); breakC(c);
       splashes.push({x: mx, y: my, t0: clock, ice: true});
-      if (phase === 'build' && !wetToast){ wetToast = true; toast('진눈깨비를 맞은 줄이 끊어졌어요. 차양 밑 마른 데에만 칠 수 있어요.', 4.5); }
+      if (phase === 'build' && !wetToast){ wetToast = true; toast(() => gameText("sleetBroke"), 4.5); }
     }
   }
 }
@@ -7016,7 +7372,7 @@ function sleetCastSnap(){
   sp.reel = {pts: P.slice(0, k + 1).map(p => [p.x, p.y]), t: 0};
   sp.cast = null; sp.state = 'walk';
   snapSound(C.len, P[k].x);
-  toast('날리던 실이 진눈깨비에 맞아 끊어졌어요.', 2.4);
+  toast(() => gameText("castInSleet"), 2.4);
 }
 function drawSleet(){
   const Q = stageInfo.sleet; if (!Q) return;
@@ -7234,20 +7590,20 @@ function seniorSay(text, dur, delay){
   const s = senior; if (!s || s.mode === 'gone') return;
   if (delay){ s.pending = {text, dur, t: delay}; return; }
   s.bub = {text, t: 0, dur: dur || 2.2};
-  if (text === '폐급.'){ s.scolded++; s.cool = 7; if (auOK()) seniorPluck(false); }
+  if (text === "scold"){ s.scolded++; s.cool = 7; if (auOK()) seniorPluck(false); }
   else if (auOK()) seniorPluck(true);
 }
 function seniorScold(delay){
   // one word, and not every time: a slip, a miss, or our first try before it has seen anything
-  const s = senior; if (!s || s.mode !== 'web' || s.praised || s.cool > 0 || (s.bub && s.bub.text === '폐급.')) return;
-  seniorSay('폐급.', 2.2, delay || 0.35);
+  const s = senior; if (!s || s.mode !== 'web' || s.praised || s.cool > 0 || (s.bub && s.bub.text === "scold")) return;
+  seniorSay("scold", 2.2, delay || 0.35);
   s.cool = 7;
 }
 function seniorPraise(){
   // the first time it says so; it waits until the dance has begun
   const s = senior; if (!s || s.mode !== 'web') return;
   s.praised = true; s.pending = null; s.bub = null;
-  seniorSay('잘했네.', 2.6, 0.9);
+  seniorSay("praise", 2.6, 0.9);
 }
 function seniorDetached(){
   const h = senior.hub; if (DEAD[h]) return true;
@@ -7264,7 +7620,7 @@ function seniorUpdate(dt){
     // the bag that comes tumbling through takes it along
     if (dz && dz.on && dz.kind === 'bag' && clock - dz.t0 < 1.6){
       const P = dzKind().pose(clock - dz.t0), d = Math.hypot(P.x - s.x, P.y - s.y);
-      if (d < 92 * P.sc){ s.mode = 'carried'; s.off = dzLocal(s.x, s.y, P); s.spin = 0; if (s.bub && s.bub.text !== '잘했네.') s.bub = null; return; }
+      if (d < 92 * P.sc){ s.mode = 'carried'; s.off = dzLocal(s.x, s.y, P); s.spin = 0; if (s.bub && s.bub.text !== "praise") s.bub = null; return; }
     }
     if (seniorDetached()){ s.mode = 'flung'; s.vx = (windVec()[0]) * 1.2; s.vy = -40; s.spin = rnd(-3, 3); return; }
     const h = s.hub;
@@ -7306,7 +7662,7 @@ function drawSeniorBubble(){
   const [px, py] = proj(s.x, s.y, s.z || 0), fs = 17 / S;
   ctx.save(); ctx.globalAlpha = a;
   ctx.font = `700 ${fs.toFixed(1)}px ${FONT}`;
-  const tw = ctx.measureText(b.text).width, padX = 13 / S, padY = 9 / S, w = tw + padX * 2, h = fs + padY * 2;
+  const tw = ctx.measureText(gameText(b.text)).width, padX = 13 / S, padY = 9 / S, w = tw + padX * 2, h = fs + padY * 2;
   const side = s.look.say || -1, tipX = px + side * 14 / S, tipY = py - 24 * s.look.sc;
   let bx = side < 0 ? tipX - w - 16 / S : tipX + 16 / S, by = tipY - 22 / S - h;
   bx = clamp(bx, 6, VW - 6 - w); by = Math.max(-OY / S + 30 / S, by);
@@ -7316,7 +7672,7 @@ function drawSeniorBubble(){
   brush([tail[0], tail[1], tail[2]], {...BR.strap, cw: 1.6 / S, hw: 0.5 / S, len: 3 / S}, 8701, false);
   ctx.fillStyle = COL.paper; ctx.fillRect(Math.min(tail[0][0], tail[2][0]) + 1.5 / S, by + h - 4 / S, Math.abs(tail[2][0] - tail[0][0]) - 3 / S, 5 / S);
   ctx.fillStyle = COL.graphite; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(b.text, bx + w / 2, by + h / 2 + 1 / S);
+  ctx.fillText(gameText(b.text), bx + w / 2, by + h / 2 + 1 / S);
   ctx.restore();
 }
 
@@ -7999,12 +8355,13 @@ function drawStageList(){
   uiButtons.push({id: 'pickClose', x: 0, y: 0, w: SW, h: SH, enabled: true});
   // the foot always leads back to the arcade; while playing, it also offers a clean restart
   const L = pickLayout(), {N, cols, rows, head, rowH, w, colW, listH, hh, x, y} = L, again = canAgain();
+  positionLanguageButton(x + w / 2 - 22, y + head / 2 - 22);
   pickScroll = clamp(pickScroll, 0, L.maxScroll);
   const fs = touchUI ? Math.max(13, 14 * UIS) : Math.min(15 * UIS, rowH * 0.42);
   ctx.fillStyle = rgbaOf(COL.paper, 0.6); ctx.fillRect(0, 0, SW, SH);
   card(x, y, w, hh);
-  text('스테이지', x + 20 * UIS, y + 28 * UIS, 700, 16 * UIS, 'left');
-  text(`깬 스테이지 ${cleared.size}/${N}`, x + w - 20 * UIS, y + 28 * UIS, 500, 12.5 * UIS, 'right', 0.75);
+  text(gameText("stages"), x + 20 * UIS, y + 28 * UIS, 700, 16 * UIS, 'left');
+  text(gameText("clearCount", cleared.size, N), x + w - 20 * UIS, y + 28 * UIS, 500, 12.5 * UIS, 'right', 0.75);
   const ly = y + head, scroll = L.maxScroll > 0;
   pickView = {x: x + 2, y: ly, w: w - 4, h: listH};
   ctx.save();
@@ -8027,7 +8384,7 @@ function drawStageList(){
     ctx.font = `${cur ? 700 : 500} ${nameFs}px ${FONT}`;
     const measured = ctx.measureText(st.name).width;
     if (measured > nameW) nameFs = Math.max(touchUI ? 11.5 : 10.5 * UIS, nameFs * nameW / measured);
-    text(st.name, rx + 43 * UIS, cy, cur ? 700 : 500, nameFs, 'left', cur ? 1 : 0.85);
+    text(st.name, rx + 43 * UIS, cy, cur ? 700 : 500, nameFs, 'left', cur ? 1 : 0.85, nameW);
     if (done && !touchUI){
       // cleared: a green tick at the end of the row
       const cx = rx + colW - 22 * UIS, k2 = Math.min(6 * UIS, rowH * 0.2);
@@ -8054,8 +8411,8 @@ function drawStageList(){
   }
   const fy = ly + listH + 4 * UIS;
   ctx.font = `500 ${14 * UIS}px ${FONT}`;
-  const fullReset = '이 스테이지 처음부터', fullResetW = ctx.measureText(fullReset).width + 26 * UIS;
-  const resetLabel = fullResetW > w - 99 * UIS ? '처음부터' : fullReset;
+  const fullReset = gameText("resetStage"), fullResetW = ctx.measureText(fullReset).width + 26 * UIS;
+  const resetLabel = fullResetW > w - 99 * UIS ? gameText("restart") : fullReset;
   brush([[x + 14 * UIS, fy], [x + w - 14 * UIS, fy]], BR.fine, 7199, false, 0.6);
   const pickGlow = (label, cx, align, selected) => {
     if (touchUI || !selected) return;
@@ -8255,7 +8612,7 @@ function frameError(err){
   console.error(err);
   // put the spider back on its feet; if errors keep coming, reload the stage rather than freeze
   try {
-    if (errRun > 20){ errRun = 0; loadStage(stageIdx); toast('문제가 생겨서 이 스테이지를 다시 불러왔어요.', 3); }
+    if (errRun > 20){ errRun = 0; loadStage(stageIdx); toast(() => gameText("recovered"), 3); }
     else { dropAllInput(); relocate(); }
   } catch (e2) { window.__lastError += ' / ' + String(e2); }
 }
@@ -8297,7 +8654,7 @@ if (MANUAL){
     },
     onChainAt(id, r){ const ch = CHAINS[id], h = hubNode; let best = -1, bd = 1e9; for (const n of ch.nodes){ if (DEAD[n]) continue; const d = Math.abs(Math.hypot(X[n] - X[h], Y[n] - Y[h]) - r); if (d < bd){ bd = d; best = n; } } return best; },
     edge(){ const c = sp.c; if (c < 0 || c >= CI.length) return null; const ch = CCH[c] >= 0 ? CHAINS[CCH[c]] : null; return {c, a: CI[c], b: CJ[c], ka: KIND[CI[c]], kb: KIND[CJ[c]], chain: ch ? ch.id : -1, type: ch ? ch.type : 'surf', how: ch ? ch.how : '', t: +sp.t.toFixed(2), dropT: +sp.dropT.toFixed(2)}; },
-    hint(){ return toastT > 0 ? toastMsg : hintText(); },
+    hint(){ return toastT > 0 ? currentToast() : hintText(); },
     hubLit(){ return mode === 'drag' && sp.state === 'walk' && hubNear(); },
     silk(){ return spinneret(); },
     layStart(){ return sp.lay ? {start: sp.lay.start, hub: hubNode} : null; },
@@ -8361,7 +8718,7 @@ if (MANUAL){
     maxZ(){ let m = 0; for (let i = 0; i < X.length; i++) if (!DEAD[i] && KIND[i] === K_THREAD) m = Math.max(m, Math.abs(Z[i])); return m; },
     stretch(){ let worst = 0; for (const ch of CHAINS){ if (ch.dead || ch.snapped) continue; let tot = 0; for (const c of ch.cons){ const i = CI[c], j = CJ[c]; tot += Math.hypot(X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i]); } worst = Math.max(worst, (tot / ch.restTotal - 1) / (ch.brk - 1)); } return worst; },
     wet(x, y){ return isWet(x, y); },
-    senior(){ const s = senior; return s ? {mode: s.mode, x: +s.x.toFixed(1), y: +s.y.toFixed(1), bub: s.bub ? s.bub.text : null, scolded: s.scolded, praised: s.praised} : null; },
+    senior(){ const s = senior; return s ? {mode: s.mode, x: +s.x.toFixed(1), y: +s.y.toFixed(1), bub: s.bub ? gameText(s.bub.text) : null, scolded: s.scolded, praised: s.praised} : null; },
     photo(){ return photo ? {step: photo.step, shot: !!photo.img, t: +(clock - photo.t0).toFixed(2)} : null; },
     resident(){ const r = stageInfo.resident; return r ? {body: [X[r.p], Y[r.p], Z[r.p]], head: [X[r.head], Y[r.head], Z[r.head]], released: r.released, wobble: r.wobble, tethers: r.links.filter(c => !CB[c]).length} : null; },
     lift(){ return objLift.map((L, o) => L ? {o, x: +L.x.toFixed(1), y: +L.y.toFixed(1), a: +(L.a || 0).toFixed(3)} : null).filter(Boolean); },
